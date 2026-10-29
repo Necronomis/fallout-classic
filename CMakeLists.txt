@@ -330,6 +330,10 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/touch.cc"
     "src/touch.h"
     "src/scan_unimplemented.cc"
+    "src/collection.cc"
+    "src/collection.h"
+    "src/title_screen.cc"
+    "src/title_screen.h"
 	"third_party/lodepng/lodepng.cpp"
 )
 

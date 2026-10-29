@@ -7,6 +7,7 @@
 #include <SDL.h>
 
 #include "color.h"
+#include "collection.h"
 #include "config.h"
 #include "dinput.h"
 #include "draw.h"
@@ -162,9 +163,23 @@ int _init_vesa_mode(int width, int height)
 int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
 {
     if (gSdlWindow == nullptr) {
+#ifdef _WIN32
+        // Fallout Classic: SDL's OpenGL renderer ran at under 2 FPS on a
+        // hybrid-graphics laptop where Direct3D 11 holds 60. The
+        // SDL_RENDER_DRIVER environment variable still overrides this.
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d11");
+
+        Uint32 windowFlags = SDL_WINDOW_ALLOW_HIGHDPI;
+#else
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
 
         Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
+
+        // Fallout Classic: load behind the current chapter's window.
+        if (collectionIsHandoff()) {
+            windowFlags |= SDL_WINDOW_HIDDEN;
+        }
 
         if (mode == WindowMode::Fullscreen) {
             windowFlags |= SDL_WINDOW_FULLSCREEN;

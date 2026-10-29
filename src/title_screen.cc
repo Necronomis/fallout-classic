@@ -1,0 +1,302 @@
+#include "title_screen.h"
+
+#include <string.h>
+
+#include <SDL.h>
+
+#include <string>
+#include <vector>
+
+#include "art.h"
+#include "collection.h"
+#include "color.h"
+#include "draw.h"
+#include "game.h"
+#include "game_sound.h"
+#include "input.h"
+#include "kb.h"
+#include "mouse.h"
+#include "palette.h"
+#include "svga.h"
+#include "text_font.h"
+#include "window_manager.h"
+
+namespace fallout {
+
+namespace {
+
+// Layout for the 960x540 logical screen every chapter runs at; centred if the
+// screen is bigger.
+constexpr int kLayoutWidth = 960;
+constexpr int kLayoutHeight = 540;
+constexpr int kPreviewX = 40;
+constexpr int kPreviewY = 128;
+constexpr int kPreviewWidth = 480;
+constexpr int kPreviewHeight = 270;
+constexpr int kListX = 572;
+constexpr int kListY = 128;
+constexpr int kRowHeight = 64;
+constexpr int kNameFont = 104;
+constexpr int kTextFont = 101;
+
+struct Row {
+    std::string id; // empty for Quit
+    std::string name;
+    std::string when;
+    std::string blurb;
+    bool hasOriginalEngine = false;
+    FrmImage preview;
+    Rect hit;
+};
+
+int gWindow = -1;
+unsigned char* gBuffer = nullptr;
+int gWidth = 0;
+int gHeight = 0;
+int gOriginX = 0;
+int gOriginY = 0;
+std::vector<unsigned char> gBackground;
+FrmImage gButtonUp;
+FrmImage gButtonDown;
+
+void blit(const FrmImage& image, int x, int y, bool transparent)
+{
+    if (!image.isLocked()) return;
+    int width = image.getWidth();
+    int height = image.getHeight();
+    if (x < 0 || y < 0 || x + width > gWidth || y + height > gHeight) return;
+    unsigned char* dest = gBuffer + y * gWidth + x;
+    if (transparent) {
+        blitBufferToBufferTrans(image.getData(), width, height, width, dest, gWidth);
+    } else {
+        blitBufferToBuffer(image.getData(), width, height, width, dest, gWidth);
+    }
+}
+
+void drawText(const std::string& text, int x, int y, int font, int color)
+{
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(font);
+    if (y >= 0 && y + fontGetLineHeight() <= gHeight && x >= 0 && x < gWidth) {
+        fontDrawText(gBuffer + y * gWidth + x, text.c_str(), gWidth - x, gWidth, static_cast<ColorWithFlags>(color));
+    }
+    fontSetCurrent(oldFont);
+}
+
+// Word-wraps into lines no wider than maxWidth pixels in the given font.
+std::vector<std::string> wrap(const std::string& text, int font, int maxWidth)
+{
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(font);
+    std::vector<std::string> lines;
+    std::string line;
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t space = text.find(' ', start);
+        std::string word = text.substr(start, space == std::string::npos ? std::string::npos : space - start);
+        std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && fontGetStringWidth(candidate.c_str()) > maxWidth) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = candidate;
+        }
+        if (space == std::string::npos) break;
+        start = space + 1;
+    }
+    if (!line.empty()) lines.push_back(line);
+    fontSetCurrent(oldFont);
+    return lines;
+}
+
+void draw(std::vector<Row>& rows, int selected, int pressed)
+{
+    memcpy(gBuffer, gBackground.data(), gBackground.size());
+
+    const Row& current = rows[selected];
+    if (current.preview.isLocked()) {
+        blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
+    }
+
+    if (!current.id.empty()) {
+        int y = gOriginY + kPreviewY + kPreviewHeight + 16;
+        drawText(current.name, gOriginX + kPreviewX, y, kNameFont, COLOR_YELLOW_2);
+        y += 30;
+        for (const std::string& line : wrap(current.blurb, kTextFont, kPreviewWidth)) {
+            drawText(line, gOriginX + kPreviewX, y, kTextFont, COLOR_LIGHT_GREEN_3);
+            y += 13;
+        }
+        if (current.hasOriginalEngine) {
+            drawText("Hold Ctrl when choosing to play it on the original engine.", gOriginX + kPreviewX, y + 8, kTextFont, COLOR_GREY);
+        }
+    }
+
+    for (size_t index = 0; index < rows.size(); index++) {
+        const Row& row = rows[index];
+        int x = gOriginX + kListX;
+        int y = row.hit.top;
+        blit(static_cast<int>(index) == pressed ? gButtonDown : gButtonUp, x, y + 2, true);
+        int nameColor = static_cast<int>(index) == selected ? COLOR_WHITE : COLOR_YELLOW_2;
+        drawText(row.name, x + 40, y + 4, kNameFont, nameColor);
+        if (!row.when.empty()) {
+            drawText(row.when, x + 40, y + 32, kTextFont, COLOR_LIGHT_GREEN_3);
+        }
+    }
+
+    windowRefresh(gWindow);
+}
+
+int rowAt(const std::vector<Row>& rows, int x, int y)
+{
+    for (size_t index = 0; index < rows.size(); index++) {
+        const Rect& r = rows[index].hit;
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return static_cast<int>(index);
+    }
+    return -1;
+}
+
+} // namespace
+
+void titleScreenRun()
+{
+    gWidth = screenGetWidth();
+    gHeight = screenGetHeight();
+    gOriginX = gWidth > kLayoutWidth ? (gWidth - kLayoutWidth) / 2 : 0;
+    gOriginY = gHeight > kLayoutHeight ? (gHeight - kLayoutHeight) / 2 : 0;
+
+    colorPaletteLoad("color.pal");
+    gWindow = windowCreate(0, 0, gWidth, gHeight, static_cast<ColorWithFlags>(0), WINDOW_MOVE_ON_TOP);
+    if (gWindow == -1) return;
+    gBuffer = windowGetBuffer(gWindow);
+
+    FrmImage background;
+    memset(gBuffer, 0, gWidth * gHeight);
+    if (background.lock("art\\fc\\title_bg.png")) {
+        blit(background, gOriginX, gOriginY, false);
+    }
+    gBackground.assign(gBuffer, gBuffer + gWidth * gHeight);
+    background.unlock();
+
+    gButtonUp.lock(InterfaceFrameId::MainMenuButtonUp);
+    gButtonDown.lock(InterfaceFrameId::MainMenuButtonDown);
+
+    std::vector<Row> rows(collectionChapters().size() + 1);
+    for (size_t index = 0; index < collectionChapters().size(); index++) {
+        const CollectionChapter& chapter = collectionChapters()[index];
+        Row& row = rows[index];
+        row.id = chapter.id;
+        row.name = chapter.name;
+        row.when = chapter.when;
+        row.blurb = chapter.blurb;
+        row.hasOriginalEngine = !chapter.classicExe.empty();
+        std::string thumb = "art\\fc\\thumb_" + chapter.id + ".png";
+        row.preview.lock(thumb.c_str());
+    }
+    Row& quit = rows.back();
+    quit.name = "QUIT";
+    quit.preview.lock("art\\fc\\thumb_title.png");
+
+    for (size_t index = 0; index < rows.size(); index++) {
+        int y = gOriginY + kListY + static_cast<int>(index) * kRowHeight + (index + 1 == rows.size() ? 12 : 0);
+        rows[index].hit = { gOriginX + kListX, y, gOriginX + kListX + 360, y + kRowHeight - 8 };
+    }
+
+    if (!backgoundSoundIsPlaying()) {
+        _gsound_background_play_level_music("07desert", GameSoundReadLimitMode::LimitBefore);
+    }
+
+    int selected = 0;
+    std::string last = collectionLastChapter();
+    for (size_t index = 0; index + 1 < rows.size(); index++) {
+        if (rows[index].id == last) selected = static_cast<int>(index);
+    }
+    draw(rows, selected, -1);
+    paletteFadeTo(_cmap);
+    mouseShowCursor();
+
+    // Hover only selects when the mouse moves, so a pointer resting on the
+    // list does not fight the keyboard.
+    int lastMouseX = 0;
+    int lastMouseY = 0;
+    mouseGetPositionInWindow(gWindow, &lastMouseX, &lastMouseY);
+
+    while (true) {
+        sharedFpsLimiter.mark();
+        int key = inputGetInput();
+
+        int mouseX = 0;
+        int mouseY = 0;
+        mouseGetPositionInWindow(gWindow, &mouseX, &mouseY);
+        int hovered = rowAt(rows, mouseX, mouseY);
+        MouseButtonEvent mouse = mouseGetEvent();
+
+        bool mouseMoved = mouseX != lastMouseX || mouseY != lastMouseY;
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+
+        int chosen = -1;
+        if (mouseMoved && hovered != -1 && hovered != selected) {
+            selected = hovered;
+            draw(rows, selected, -1);
+        }
+        if (hovered != -1 && (mouse & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+            draw(rows, selected, hovered);
+        }
+        if (hovered != -1 && (mouse & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+            chosen = hovered;
+        }
+
+        if (key == KEY_ARROW_UP && selected > 0) {
+            draw(rows, --selected, -1);
+        } else if (key == KEY_ARROW_DOWN && selected + 1 < static_cast<int>(rows.size())) {
+            draw(rows, ++selected, -1);
+        } else if (key == KEY_RETURN || key == KEY_CTRL_J) {
+            chosen = selected;
+        } else if (key >= '1' && key < '1' + static_cast<int>(rows.size()) - 1) {
+            chosen = key - '1';
+        } else if (collectionHostGone()) {
+            // Nothing can be started without the host.
+            break;
+        } else if (key == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+            // Escape, or the window was closed.
+            _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+            chosen = static_cast<int>(rows.size()) - 1;
+        }
+
+        if (chosen != -1) {
+            // Ctrl+Enter arrives as Ctrl+J, which says Ctrl was down even if
+            // it is already up by the time this frame reads the key.
+            bool ctrl = key == KEY_CTRL_J || (SDL_GetModState() & KMOD_CTRL) != 0;
+            bool originalEngine = rows[chosen].hasOriginalEngine && ctrl;
+            soundPlayFile("nmselec1");
+            draw(rows, chosen, chosen);
+            mouseHideCursor();
+            paletteFadeTo(gPaletteBlack);
+
+            if (rows[chosen].id.empty()) {
+                collectionQuit();
+                break;
+            }
+
+            // Only comes back if the host could not start the chapter.
+            collectionRememberChapter(rows[chosen].id);
+            collectionSwitchTo(rows[chosen].id, originalEngine);
+            selected = chosen;
+            draw(rows, selected, -1);
+            paletteFadeTo(_cmap);
+            mouseShowCursor();
+        }
+
+        renderPresent();
+        sharedFpsLimiter.throttle();
+    }
+
+    for (Row& row : rows) row.preview.unlock();
+    gButtonUp.unlock();
+    gButtonDown.unlock();
+    windowDestroy(gWindow);
+    gWindow = -1;
+    backgroundSoundDelete();
+}
+
+} // namespace fallout

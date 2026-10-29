@@ -4,6 +4,7 @@
 #include <lodepng.h>
 
 #include "audio_engine.h"
+#include "collection.h"
 #include "color.h"
 #include "debug.h"
 #include "delay.h"
@@ -1071,6 +1072,8 @@ void _GNW95_process_message()
             }
             break;
         case SDL_QUIT:
+            // Fallout Classic: closing any window ends the whole session.
+            collectionQuit();
             exit(EXIT_SUCCESS);
             break;
         }

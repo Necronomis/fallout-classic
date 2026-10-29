@@ -7,6 +7,7 @@
 
 #include "art.h"
 #include "autorun.h"
+#include "collection.h"
 #include "character_selector.h"
 #include "color.h"
 #include "content_config.h"
@@ -39,6 +40,7 @@
 #include "sfall_global_scripts.h"
 #include "svga.h"
 #include "text_font.h"
+#include "title_screen.h"
 #include "window.h"
 #include "window_manager.h"
 #include "window_manager_private.h"
@@ -84,9 +86,13 @@ static bool commandLineDevEndgameMovie = false;
 // 0x48099C
 int falloutMain(int argc, char** argv)
 {
-    if (!autorunMutexCreate()) {
+    // Fallout Classic chapters overlap during a handoff, so skip the
+    // single-instance lock there too.
+    if (!collectionIsHandoff() && !autorunMutexCreate()) {
         return 1;
     }
+
+    collectionStartIo();
 
     if (!falloutInit(argc, argv)) {
         return 1;
@@ -104,6 +110,17 @@ int falloutMain(int argc, char** argv)
         // If the splash is shown but opening movies are skipped, fade it out
         // before the main menu starts its normal fade-in.
         paletteFadeTo(gPaletteBlack);
+    }
+
+    // Fallout Classic: everything is loaded and the screen is black; the host
+    // decides when this window replaces the previous chapter's.
+    collectionWaitForShow();
+
+    if (collectionIsTitle()) {
+        titleScreenRun();
+        main_exit_system();
+        autorunMutexClose();
+        return 0;
     }
 
     if (mainMenuWindowInit() == 0) {
@@ -218,6 +235,16 @@ int falloutMain(int argc, char** argv)
                 break;
             case MainMenuOption::Exit:
             case MainMenuOption::Invalid:
+                // Fallout Classic: leaving a chapter goes back to the title,
+                // unless the host is gone and there is no title to go to.
+                if (collectionIsHandoff() && !collectionHostGone()) {
+                    mainMenuWindowHide(true);
+                    backgroundSoundDelete();
+                    collectionSwitchTo("title");
+                    // The switch failed: stay in this chapter.
+                    _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+                    break;
+                }
                 done = true;
                 mainMenuWindowHide(true);
                 mainMenuWindowFree();
@@ -241,7 +268,8 @@ int falloutMain(int argc, char** argv)
 static bool falloutInit(int argc, char** argv)
 {
     // set flag to 1 to initialize _screen_buffer for WINDOW_TRANSPARENT
-    if (gameInitWithOptions("FALLOUT II", false, 0, WINDOW_MANAGER_INIT_FLAG_BUFFERED, argc, argv) == -1) {
+    const char* title = collectionIsHandoff() ? "Fallout Classic" : "FALLOUT II";
+    if (gameInitWithOptions(title, false, 0, WINDOW_MANAGER_INIT_FLAG_BUFFERED, argc, argv) == -1) {
         return false;
     }
 

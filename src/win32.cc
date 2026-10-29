@@ -16,6 +16,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #endif
 
+#include "collection.h"
 #ifdef FALLOUT_MAPPER
 #include "mapper/mapper.h"
 #else
@@ -55,14 +56,24 @@ const char* getMacOsBundleResourcesPath()
 
 int main(int argc, char* argv[])
 {
+    // Fallout Classic: the host owns the session and opens no window.
+    collectionParseCommandLine(argc, argv);
+    if (collectionIsHost()) {
+        return collectionHostMain();
+    }
+
     scanUnimplementdParseCommandLineArguments(argc, argv);
 
     int rc;
 
 #if _WIN32
-    GNW95_mutex = CreateMutexA(0, TRUE, "GNW95MUTEX");
-    if (GetLastError() != ERROR_SUCCESS) {
-        return 0;
+    // Two chapter processes overlap during a handoff, so the single-instance
+    // lock only applies outside the collection.
+    if (!collectionIsHandoff()) {
+        GNW95_mutex = CreateMutexA(0, TRUE, "GNW95MUTEX");
+        if (GetLastError() != ERROR_SUCCESS) {
+            return 0;
+        }
     }
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
@@ -120,7 +131,9 @@ int main(int argc, char* argv[])
 #endif
 
 #if _WIN32
-    CloseHandle(GNW95_mutex);
+    if (GNW95_mutex != nullptr) {
+        CloseHandle(GNW95_mutex);
+    }
 #endif
 
     return rc;

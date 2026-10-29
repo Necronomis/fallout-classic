@@ -6,6 +6,7 @@
 
 #include <SDL.h>
 
+#include "collection.h"
 #include "color.h"
 #include "debug.h"
 #include "dinput.h"
@@ -122,7 +123,7 @@ WindowManagerErr windowManagerInit(VideoSystemInitProc* videoSystemInitProc, Vid
     }
 
 #ifdef _WIN32
-    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE) {
+    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE && !collectionIsHandoff()) {
         return WINDOW_MANAGER_ERR_TITLE_NOT_SET;
     }
 #endif
@@ -1355,7 +1356,7 @@ void programWindowSetTitle(const char* title)
     }
 
 #ifdef _WIN32
-    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE) {
+    if (_GNW95_title_mutex == INVALID_HANDLE_VALUE && !collectionIsHandoff()) {
         _GNW95_title_mutex = CreateMutexA(nullptr, TRUE, title);
         if (GetLastError() != ERROR_SUCCESS) {
             _GNW95_already_running = true;
