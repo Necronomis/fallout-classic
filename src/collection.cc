@@ -25,6 +25,9 @@
 #endif
 
 #include <SDL.h>
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#endif
 #include <lodepng.h>
 
 #include "color.h"
@@ -826,6 +829,27 @@ void collectionWaitForShow()
     SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
     SDL_RaiseWindow(gSdlWindow);
     renderPresent();
+
+#ifdef _WIN32
+    // Keep asking for a moment if another program holds on to the
+    // foreground, and tell the host how it went.
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    HWND window = SDL_GetWindowWMInfo(gSdlWindow, &info) ? info.info.win.window : nullptr;
+    int attempts = 0;
+    while (window != nullptr && GetForegroundWindow() != window && attempts < 20) {
+        SDL_Delay(25);
+        SDL_PumpEvents();
+        SDL_RaiseWindow(gSdlWindow);
+        attempts++;
+    }
+    DWORD foregroundPid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foregroundPid);
+    char note[96];
+    snprintf(note, sizeof(note), "NOTE %s after %d retries (foreground pid %lu)",
+        GetForegroundWindow() == window ? "in front" : "NOT in front", attempts, foregroundPid);
+    sendLine(note);
+#endif
 }
 
 bool collectionSwitchTo(const std::string& id, bool originalEngine)
