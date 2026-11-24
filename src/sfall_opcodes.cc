@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "actions.h"
 #include "animation.h"
 #include "animation_defs.h"
 #include "art.h"
@@ -162,6 +163,44 @@ static void op_write_short(Program* program)
 static void op_write_int(Program* program)
 {
     writeMemory(program, 4, "write_int");
+}
+
+// call_offset_v0..v4, call_offset_r0..r4
+//
+// Calls into the original exe by address. The functions a supported game
+// calls are listed here by their original address.
+static void callOffset(Program* program, int argCount, bool returns)
+{
+    ProgramValue args[4];
+    for (int index = argCount - 1; index >= 0; index--) {
+        args[index] = programStackPopValue(program);
+    }
+    unsigned int addr = static_cast<unsigned int>(programStackPopInteger(program));
+
+    int result = 0;
+    bool known = false;
+    switch (addr) {
+    case 0x412134: // action_get_an_object_(critter, item)
+        if (argCount == 2 && args[0].isPointer() && args[1].isPointer()) {
+            result = actionPickUp(static_cast<Object*>(args[0].pointerValue), static_cast<Object*>(args[1].pointerValue));
+            known = true;
+        }
+        break;
+    }
+
+    if (!known) {
+        debugPrint("%s: attempt to call 0x%x with %d arguments", program->name, addr, argCount);
+    }
+
+    if (returns) {
+        programStackPushInteger(program, result);
+    }
+}
+
+template <int ArgCount, bool Returns>
+static void op_call_offset(Program* program)
+{
+    callOffset(program, ArgCount, Returns);
 }
 
 // init_hook
@@ -2363,16 +2402,26 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x81d1, op_write_int);
     // ^ 0x821b - void  write_string(int address, string value)
 
-    // ^ 0x81d2 - void  call_offset_v0(int address)
-    // ^ 0x81d3 - void  call_offset_v1(int address, int arg1)
-    // ^ 0x81d4 - void  call_offset_v2(int address, int arg1, int arg2)
-    // ^ 0x81d5 - void  call_offset_v3(int address, int arg1, int arg2, int arg3)
-    // ^ 0x81d6 - void  call_offset_v4(int address, int arg1, int arg2, int arg3, int arg4)
-    // ^ 0x81d7 - int   call_offset_r0(int address)
-    // ^ 0x81d8 - int   call_offset_r1(int address, int arg1)
-    // ^ 0x81d9 - int   call_offset_r2(int address, int arg1, int arg2)
-    // ^ 0x81da - int   call_offset_r3(int address, int arg1, int arg2, int arg3)
-    // ^ 0x81db - int   call_offset_r4(int address, int arg1, int arg2, int arg3, int arg4)
+    // 0x81d2 - void  call_offset_v0(int address)
+    interpreterRegisterOpcode(0x81d2, op_call_offset<0, false>);
+    // 0x81d3 - void  call_offset_v1(int address, int arg1)
+    interpreterRegisterOpcode(0x81d3, op_call_offset<1, false>);
+    // 0x81d4 - void  call_offset_v2(int address, int arg1, int arg2)
+    interpreterRegisterOpcode(0x81d4, op_call_offset<2, false>);
+    // 0x81d5 - void  call_offset_v3(int address, int arg1, int arg2, int arg3)
+    interpreterRegisterOpcode(0x81d5, op_call_offset<3, false>);
+    // 0x81d6 - void  call_offset_v4(int address, int arg1, int arg2, int arg3, int arg4)
+    interpreterRegisterOpcode(0x81d6, op_call_offset<4, false>);
+    // 0x81d7 - int   call_offset_r0(int address)
+    interpreterRegisterOpcode(0x81d7, op_call_offset<0, true>);
+    // 0x81d8 - int   call_offset_r1(int address, int arg1)
+    interpreterRegisterOpcode(0x81d8, op_call_offset<1, true>);
+    // 0x81d9 - int   call_offset_r2(int address, int arg1, int arg2)
+    interpreterRegisterOpcode(0x81d9, op_call_offset<2, true>);
+    // 0x81da - int   call_offset_r3(int address, int arg1, int arg2, int arg3)
+    interpreterRegisterOpcode(0x81da, op_call_offset<3, true>);
+    // 0x81db - int   call_offset_r4(int address, int arg1, int arg2, int arg3, int arg4)
+    interpreterRegisterOpcode(0x81db, op_call_offset<4, true>);
 
     // 0x815a - void set_pc_base_stat(Stat stat, int value)
     interpreterRegisterOpcode(0x815A, op_set_pc_base_stat);

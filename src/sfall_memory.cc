@@ -4,6 +4,7 @@
 #include <cstring>
 #include <vector>
 
+#include "combat_ai.h"
 #include "proto.h"
 
 namespace fallout {
@@ -31,6 +32,21 @@ namespace {
         }();
         return table;
     }
+
+    // Writes into the original code. Scripts patch the exe to switch a
+    // behaviour off; each known patch is that switch here.
+    struct CodePatch {
+        unsigned int address;
+        int size;
+        unsigned int value;
+        void (*apply)();
+    };
+
+    const CodePatch kCodePatches[] = {
+        // Sonora's gl_partyai: four NOPs over the store at the end of
+        // ai_set_disposition_ (0x428354), "disable disposition switching".
+        { 0x428389, 4, 0x90909090, [] { aiSetDispositionSwitchingEnabled(false); } },
+    };
 
     unsigned char* resolve(unsigned int address, int size)
     {
@@ -72,6 +88,13 @@ bool sfallMemoryRead(unsigned int address, int size, int* valuePtr)
 
 bool sfallMemoryWrite(unsigned int address, int size, int value)
 {
+    for (const CodePatch& patch : kCodePatches) {
+        if (patch.address == address && patch.size == size && patch.value == static_cast<unsigned int>(value)) {
+            patch.apply();
+            return true;
+        }
+    }
+
     unsigned char* data = resolve(address, size);
     if (data == nullptr) {
         return false;

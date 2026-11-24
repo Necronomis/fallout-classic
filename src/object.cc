@@ -65,6 +65,10 @@ static void _obj_render_object(Object* object, Rect* rect, int light);
 static int _obj_preload_sort(const void* fid1, const void* fid2);
 static Object* objectPrepareWhoHitMeForSave(CritterCombatData* combatData);
 
+constexpr int kObjectGraveyardSize = 2048;
+static Object* gObjectGraveyard[kObjectGraveyardSize];
+static int gObjectGraveyardNext = 0;
+
 // 0x5195F8 objInitialized
 static bool gObjectsInitialized = false;
 
@@ -403,6 +407,13 @@ void objectsReset()
 // 0x488A30 obj_exit
 void objectsExit()
 {
+    for (Object*& object : gObjectGraveyard) {
+        if (object != nullptr) {
+            internal_free(object);
+            object = nullptr;
+        }
+    }
+
     if (gObjectsInitialized) {
         gDude->flags &= ~OBJECT_NO_REMOVE;
         gEgg->flags &= ~OBJECT_NO_REMOVE;
@@ -3853,7 +3864,19 @@ static void objectDeallocate(Object** objectPtr)
         return;
     }
 
-    internal_free(*objectPtr);
+    // The original engine and the scripts written for it go on reading an
+    // object for a moment after destroying it: a use handler that destroys
+    // its own object and returns into obj_use, or a script that checks the
+    // pid of an item it has just removed (Sonora does both). That worked
+    // because freed memory kept its contents. So the memory is released
+    // late: the last kObjectGraveyardSize destroyed objects stay readable.
+    Object* released = gObjectGraveyard[gObjectGraveyardNext];
+    gObjectGraveyard[gObjectGraveyardNext] = *objectPtr;
+    gObjectGraveyardNext = (gObjectGraveyardNext + 1) % kObjectGraveyardSize;
+
+    if (released != nullptr) {
+        internal_free(released);
+    }
 
     *objectPtr = nullptr;
 }

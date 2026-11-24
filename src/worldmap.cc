@@ -817,6 +817,7 @@ constexpr InterfaceFrmId wmRndCursorFrmIds[WORLD_MAP_ENCOUNTER_FRM_COUNT] = {
 
 #define MAX_TRAIL_LENGTH 1000
 #define TRAIL_MARKER_STYLE_COUNT 4
+#define TRAIL_MARKER_STYLE_MAX 32
 
 typedef struct TrailMarkerStyle {
     int length;
@@ -1053,12 +1054,16 @@ static bool wmTerrainInfoIsVisible;
 static TrailMarkerState trailMarkerState = {};
 
 static const Color worldmapTrailMarkerColor = Color(134);
-static const TrailMarkerStyle worldmapTrailMarkerStyles[TRAIL_MARKER_STYLE_COUNT] = {
+// One style per terrain type of worldmap.txt. sfall's TravelMarkerStyles
+// replaces the list.
+static TrailMarkerStyle worldmapTrailMarkerStyles[TRAIL_MARKER_STYLE_MAX] = {
     { 1, 2 },
     { 2, 1 },
     { 1, 3 },
     { 1, 2 },
 };
+static int worldmapTrailMarkerStyleCount = TRAIL_MARKER_STYLE_COUNT;
+static bool worldmapDisableSpecialAreas = false;
 
 static void wmAddTrailDot(TrailDot* trailDots, int* trailDotCount, int x, int y)
 {
@@ -1072,7 +1077,7 @@ static void wmAddTrailDot(TrailDot* trailDots, int* trailDotCount, int x, int y)
 
 static void wmAddTrailMarker(int terrainId, int x, int y)
 {
-    int styleIndex = std::clamp(terrainId, 0, TRAIL_MARKER_STYLE_COUNT - 1);
+    int styleIndex = std::clamp(terrainId, 0, worldmapTrailMarkerStyleCount - 1);
     const TrailMarkerStyle* style = &(worldmapTrailMarkerStyles[styleIndex]);
 
     if (!trailMarkerState.hasPattern) {
@@ -1475,6 +1480,33 @@ int wmWorldMap_init()
     // SFALL
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", &townMapHotkeysFix, true);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", &worldmapTravelDelay, 0);
+    configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", &worldmapDisableSpecialAreas, false);
+
+    // "length:spacing" pairs, each 1 to 10, one per terrain type.
+    char* trailMarkerStyles = nullptr;
+    if (configGetString(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", &trailMarkerStyles)
+        && trailMarkerStyles != nullptr && *trailMarkerStyles != '\0') {
+        int count = 0;
+        const char* cursor = trailMarkerStyles;
+        while (*cursor != '\0' && count < TRAIL_MARKER_STYLE_MAX) {
+            int length = 2;
+            int spacing = 2;
+            sscanf(cursor, "%d:%d", &length, &spacing);
+            worldmapTrailMarkerStyles[count].length = std::clamp(length, 1, 10);
+            worldmapTrailMarkerStyles[count].spacing = std::clamp(spacing, 1, 10);
+            count++;
+
+            cursor = strchr(cursor, ',');
+            if (cursor == nullptr) {
+                break;
+            }
+            cursor++;
+        }
+        if (count > 0) {
+            worldmapTrailMarkerStyleCount = count;
+        }
+    }
+
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "slots", &worldmapSlots, 0);
     if (worldmapSlots < 0 || worldmapSlots > 127) {
         worldmapSlots = 0;
@@ -3772,7 +3804,9 @@ static int wmWorldMapFunc(int a1)
 // 0x4C056C wmCheckGameAreaEvents
 int wmCheckGameAreaEvents()
 {
-    if (wmGenData.currentAreaId == CITY_FAKE_VAULT_13_A) {
+    // SFALL: DisableSpecialAreas, for games whose areas 45 and 46 are not
+    // Fallout 2's two fake Vault 13s.
+    if (wmGenData.currentAreaId == CITY_FAKE_VAULT_13_A && !worldmapDisableSpecialAreas) {
         // NOTE: Uninline.
         wmAreaSetVisibleState(CITY_FAKE_VAULT_13_A, CITY_STATE_UNKNOWN, true);
 

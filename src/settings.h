@@ -311,6 +311,10 @@ struct QolSettings {
     // DirectInput scancode of the key the middle mouse button presses, as
     // sfall's MiddleMouse. The default, B, switches between the two hands.
     int middle_mouse_key = 0x30;
+    // DirectInput scancode of a key that, held, moves a whole stack without the
+    // "Move Items" window, as sfall's ItemFastMoveKey. 0 is off. (Ctrl-click
+    // already moves a stack without dragging.)
+    int item_fast_move_key = 0;
 };
 
 struct MapperSettings {

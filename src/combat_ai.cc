@@ -917,6 +917,8 @@ Disposition aiGetDisposition(Object* obj)
     return ai->disposition;
 }
 
+static bool gDispositionSwitchingEnabled = true;
+
 // 0x428354
 int aiSetDisposition(Object* obj, Disposition disposition)
 {
@@ -928,10 +930,23 @@ int aiSetDisposition(Object* obj, Disposition disposition)
         return -1;
     }
 
+    // A script can switch this off (see aiSetDispositionSwitchingEnabled).
+    if (!gDispositionSwitchingEnabled) {
+        return 0;
+    }
+
     AiPacket* ai = aiGetPacket(obj);
     obj->data.critter.combat.aiPacket = ai->packet_num - (disposition - ai->disposition);
 
     return 0;
+}
+
+// Sonora gives every party member one AI packet and stops the combat control
+// panel from moving them to a neighbouring one: its gl_partyai overwrites the
+// store above (0x428389) with NOPs. This is that patch.
+void aiSetDispositionSwitchingEnabled(bool enabled)
+{
+    gDispositionSwitchingEnabled = enabled;
 }
 
 // 0x428398

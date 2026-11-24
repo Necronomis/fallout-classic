@@ -296,6 +296,8 @@ namespace {
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
         { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
+        { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
+        { kSfallInterface, "TravelMarkerStyles", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", "" },
 
         { kSfallMisc, "TownMapHotkeysFix", CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", "1" },
         { kSfallMisc, "DisableHorrigan", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_horrigan", "0" },

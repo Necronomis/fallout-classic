@@ -46,6 +46,7 @@
 #include "reaction.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_kb_helpers.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -6403,6 +6404,13 @@ static void _draw_amount(int value, int inventoryWindowType)
 // 0x47688C do_move_timer
 static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int max, int defaultValue)
 {
+    // SFALL: ItemFastMoveKey.
+    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_MOVE_ITEMS
+        && settings.qol.item_fast_move_key != 0
+        && sfall_kb_is_key_pressed(settings.qol.item_fast_move_key)) {
+        return max;
+    }
+
     ScopedGameMode gm(GameMode::kCounter);
 
     inventoryQuantityWindowInit(inventoryWindowType, item);
