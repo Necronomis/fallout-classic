@@ -867,6 +867,11 @@ void interfaceBarHide()
 }
 
 // 0x45EA10 intface_show
+bool interfaceBarIsHidden()
+{
+    return gInterfaceBarHidden;
+}
+
 void interfaceBarShow()
 {
     if (gInterfaceBarWindow != -1) {

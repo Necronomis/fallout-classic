@@ -114,6 +114,12 @@ static void readMemory(Program* program, int size, const char* opcodeName)
 {
     unsigned int addr = static_cast<unsigned int>(programStackPopInteger(program));
 
+    // 0x519058 inven_dude: an object, so it goes back as one.
+    if (size == 4 && addr == 0x519058) {
+        programStackPushPointer(program, inventoryGetDude());
+        return;
+    }
+
     int value = 0;
     if (size == 1 && addr == 0x56D38C) {
         value = combatGetTargetHighlight();
@@ -180,6 +186,18 @@ static void callOffset(Program* program, int argCount, bool returns)
     int result = 0;
     bool known = false;
     switch (addr) {
+    case 0x470650: // display_body_(fid, inventoryWindowType)
+        if (argCount == 2) {
+            inventoryDisplayBody(args[0].integerValue, args[1].integerValue);
+            known = true;
+        }
+        break;
+    case 0x476394: // container_exit_(keyCode, inventoryWindowType)
+        if (argCount == 2) {
+            inventoryContainerExit(args[0].integerValue, args[1].integerValue);
+            known = true;
+        }
+        break;
     case 0x412134: // action_get_an_object_(critter, item)
         if (argCount == 2 && args[0].isPointer() && args[1].isPointer()) {
             result = actionPickUp(static_cast<Object*>(args[0].pointerValue), static_cast<Object*>(args[1].pointerValue));

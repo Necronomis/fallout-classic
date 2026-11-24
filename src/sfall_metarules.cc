@@ -795,6 +795,10 @@ static void mf_interface_art_draw(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
 static void mf_inventory_redraw(OpcodeContext& ctx);
 static void mf_item_weight(OpcodeContext& ctx);
+static void mf_get_current_inven_size(OpcodeContext& ctx);
+static void mf_intface_hide(OpcodeContext& ctx);
+static void mf_intface_is_hidden(OpcodeContext& ctx);
+static void mf_intface_show(OpcodeContext& ctx);
 static void mf_loot_obj(OpcodeContext& ctx);
 static void mf_message_box(OpcodeContext& ctx);
 static void mf_add_extra_msg_file(OpcodeContext& ctx);
@@ -878,6 +882,7 @@ const MetaruleInfo kMetarules[] = {
     { "get_inven_ap_cost", mf_get_inven_ap_cost, 0, 0 },
     // {"get_map_enter_position",    mf_get_map_enter_position,    0, 0},
     // {"get_metarule_table",        mf_get_metarule_table,        0, 0},
+    { "get_current_inven_size", mf_get_current_inven_size, 1, 1, 0, { ARG_OBJECT } },
     { "get_object_ai_data", mf_get_object_ai_data, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "get_object_data", mf_get_object_data, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
     { "get_outline", mf_get_outline, 1, 1, 0, { ARG_OBJECT } },
@@ -896,7 +901,10 @@ const MetaruleInfo kMetarules[] = {
     // {"interface_print",           mf_interface_print,           5, 6, -1, {ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
     // {"intface_hide",              mf_intface_hide,              0, 0},
     // {"intface_is_hidden",         mf_intface_is_hidden,         0, 0},
+    { "intface_hide", mf_intface_hide, 0, 0 },
+    { "intface_is_hidden", mf_intface_is_hidden, 0, 0 },
     { "intface_redraw", mf_intface_redraw, 0, 1 },
+    { "intface_show", mf_intface_show, 0, 0 },
     // {"intface_show",              mf_intface_show,              0, 0},
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
     // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
@@ -1667,6 +1675,49 @@ void mf_intface_redraw(OpcodeContext& ctx)
 void mf_inventory_redraw(OpcodeContext& ctx)
 {
     inventoryRedraw(ctx.numArgs() > 0 ? ctx.arg(0).asInt() : -1);
+}
+
+static void mf_intface_hide(OpcodeContext& ctx)
+{
+    interfaceBarHide();
+}
+
+static void mf_intface_show(OpcodeContext& ctx)
+{
+    interfaceBarShow();
+}
+
+static void mf_intface_is_hidden(OpcodeContext& ctx)
+{
+    ctx.setReturn(interfaceBarIsHidden() ? 1 : 0);
+}
+
+// The size of everything an object holds. As in sfall, items a critter has in
+// hand or wears count even while the inventory screen keeps them out of the
+// list (their slot flags are cleared then).
+static void mf_get_current_inven_size(OpcodeContext& ctx)
+{
+    Object* object = ctx.arg(0).asObject();
+    int totalSize = containerGetTotalSize(object);
+
+    if (object != nullptr && FrmId(object).objectType() == OBJ_TYPE_CRITTER) {
+        Object* rightHand = critterGetItem2(object);
+        if (rightHand != nullptr && (rightHand->flags & OBJECT_IN_RIGHT_HAND) == OBJECT_NONE) {
+            totalSize += itemGetSize(rightHand);
+        }
+
+        Object* leftHand = critterGetItem1(object);
+        if (leftHand != nullptr && leftHand != rightHand && (leftHand->flags & OBJECT_IN_LEFT_HAND) == OBJECT_NONE) {
+            totalSize += itemGetSize(leftHand);
+        }
+
+        Object* armor = critterGetArmor(object);
+        if (armor != nullptr && (armor->flags & OBJECT_WORN) == OBJECT_NONE) {
+            totalSize += itemGetSize(armor);
+        }
+    }
+
+    ctx.setReturn(totalSize);
 }
 
 void mf_item_weight(OpcodeContext& ctx)

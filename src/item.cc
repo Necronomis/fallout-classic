@@ -32,6 +32,7 @@
 #include "random.h"
 #include "scripts.h"
 #include "sfall_config.h"
+#include "sfall_memory.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -2942,7 +2943,7 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
 
         if (critter == gDude) {
             if (stat == STAT_CURRENT_HIT_POINTS) {
-                interfaceRenderHitPoints(true);
+                interfaceRenderHitPoints(sfallMemoryDrugHitPointsAnimate());
             }
 
             int after = critterGetStat(critter, stat);

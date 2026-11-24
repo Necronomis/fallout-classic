@@ -5801,6 +5801,51 @@ static bool _ctrl_pressed()
     return keyboardState[SDL_SCANCODE_LCTRL] || keyboardState[SDL_SCANCODE_RCTRL];
 }
 
+Object* inventoryGetDude()
+{
+    return _inven_dude;
+}
+
+int inventoryGetCurrentStack()
+{
+    return _curr_stack;
+}
+
+int inventoryGetTargetCurrentStack()
+{
+    return _target_curr_stack;
+}
+
+int inventoryGetDudeFid()
+{
+    return gInventoryWindowDudeFrmId.fid();
+}
+
+void inventorySetDudeFid(int fid)
+{
+    gInventoryWindowDudeFrmId = FrmId(fid);
+}
+
+int inventoryGetDudeRotation()
+{
+    return static_cast<int>(gInventoryWindowDudeRotation);
+}
+
+void inventorySetDudeRotation(int rotation)
+{
+    gInventoryWindowDudeRotation = static_cast<Rotation>(rotation);
+}
+
+void inventoryDisplayBody(int fid, int inventoryWindowType)
+{
+    _display_body(FrmId(fid), inventoryWindowType);
+}
+
+void inventoryContainerExit(int keyCode, int inventoryWindowType)
+{
+    _container_exit(keyCode, inventoryWindowType);
+}
+
 // 0x4757F0 barter_inventory
 void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bartererTable, int barterMod)
 {

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "combat_ai.h"
+#include "inventory.h"
 #include "proto.h"
 
 namespace fallout {
@@ -48,6 +49,31 @@ namespace {
         { 0x428389, 4, 0x90909090, [] { aiSetDispositionSwitchingEnabled(false); } },
     };
 
+    // Instruction bytes scripts rewrite, kept as the bytes the original has
+    // there so a script that saves and restores them gets back what it read.
+    unsigned short gQuickSaveSoundCode = 0x74B8; // mov eax, "ib1p1xx1" (EB 08 jumps over the call)
+    unsigned char gDrugHitPointsAnimate = 1;
+    unsigned int gEggSkipFlags = 0xFC000;
+
+    // Single variables that are not plain memory here.
+    struct Variable {
+        unsigned int address;
+        int (*get)();
+        void (*set)(int);
+        int size = 4;
+    };
+
+    const Variable kVariables[] = {
+        { 0x443B0D, [] { return static_cast<int>(gQuickSaveSoundCode); }, [](int value) { gQuickSaveSoundCode = static_cast<unsigned short>(value); }, 2 },
+        { 0x479D39, [] { return static_cast<int>(gDrugHitPointsAnimate); }, [](int value) { gDrugHitPointsAnimate = static_cast<unsigned char>(value); }, 1 },
+        { 0x48F404, [] { return static_cast<int>(gEggSkipFlags & 0xFFFF); }, [](int value) { gEggSkipFlags = (gEggSkipFlags & ~0xFFFFu) | (static_cast<unsigned int>(value) & 0xFFFF); }, 2 },
+        // The inventory screen, for Nevada's inventory filter.
+        { 0x59E96C, inventoryGetCurrentStack, nullptr }, // curr_stack
+        { 0x59E948, inventoryGetTargetCurrentStack, nullptr }, // target_curr_stack
+        { 0x59E95C, inventoryGetDudeFid, inventorySetDudeFid }, // i_fid
+        { 0x5190F8, inventoryGetDudeRotation, inventorySetDudeRotation }, // curr_rot
+    };
+
     unsigned char* resolve(unsigned int address, int size)
     {
         if (size != 1 && size != 2 && size != 4) {
@@ -65,6 +91,21 @@ namespace {
 
 } // namespace
 
+bool sfallMemoryQuickSaveSound()
+{
+    return gQuickSaveSoundCode == 0x74B8;
+}
+
+bool sfallMemoryDrugHitPointsAnimate()
+{
+    return gDrugHitPointsAnimate != 0;
+}
+
+unsigned int sfallMemoryEggSkipFlags()
+{
+    return gEggSkipFlags;
+}
+
 bool sfallMemoryIsMapped(unsigned int address, int size)
 {
     return resolve(address, size) != nullptr;
@@ -72,6 +113,13 @@ bool sfallMemoryIsMapped(unsigned int address, int size)
 
 bool sfallMemoryRead(unsigned int address, int size, int* valuePtr)
 {
+    for (const Variable& variable : kVariables) {
+        if (variable.address == address && variable.size == size) {
+            *valuePtr = variable.get();
+            return true;
+        }
+    }
+
     unsigned char* data = resolve(address, size);
     if (data == nullptr) {
         return false;
@@ -91,6 +139,13 @@ bool sfallMemoryWrite(unsigned int address, int size, int value)
     for (const CodePatch& patch : kCodePatches) {
         if (patch.address == address && patch.size == size && patch.value == static_cast<unsigned int>(value)) {
             patch.apply();
+            return true;
+        }
+    }
+
+    for (const Variable& variable : kVariables) {
+        if (variable.address == address && variable.size == size && variable.set != nullptr) {
+            variable.set(value);
             return true;
         }
     }

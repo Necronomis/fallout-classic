@@ -16,6 +16,22 @@ bool sfallMemoryRead(unsigned int address, int size, int* valuePtr);
 // mapped there.
 bool sfallMemoryWrite(unsigned int address, int size, int value);
 
+// Pieces of original code that scripts rewrite while the game runs. Each is
+// a value the engine reads where that code used to be.
+
+// 0x443B0D in game_handle_input_: the button sound of the quick save key.
+// Nevada's autosave jumps over it (writes EB 08) and puts it back.
+bool sfallMemoryQuickSaveSound();
+
+// 0x479D39 in perform_drug_effect_: the argument of intface_update_hit_points_,
+// whether the hit point counter rolls to its new value.
+bool sfallMemoryDrugHitPointsAnimate();
+
+// 0x48F404 in obj_render_object_: the object flags that keep scenery and walls
+// out of the see-through circle around the player (0xFC000, the transparency
+// flags). Nevada's highlighting changes the low half while it is on.
+unsigned int sfallMemoryEggSkipFlags();
+
 // Whether |size| bytes at |address| are mapped.
 bool sfallMemoryIsMapped(unsigned int address, int size);
 

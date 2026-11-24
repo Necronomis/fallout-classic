@@ -28,6 +28,7 @@
 #include "proto_instance.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_memory.h"
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
@@ -5103,7 +5104,7 @@ static void _obj_render_object(Object* object, Rect* rect, int light)
     }
 
     if (type == OBJ_TYPE_SCENERY || type == OBJ_TYPE_WALL) {
-        if ((gDude->flags & OBJECT_HIDDEN) == OBJECT_NONE && (object->flags & OBJECT_FLAG_0xFC000) == OBJECT_NONE) {
+        if ((gDude->flags & OBJECT_HIDDEN) == OBJECT_NONE && (static_cast<unsigned int>(object->flags) & sfallMemoryEggSkipFlags()) == 0) {
             Proto* proto;
             protoGetProto(object, &proto);
 

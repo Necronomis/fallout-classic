@@ -8,6 +8,19 @@
 
 namespace fallout {
 
+// The inventory screen's state that scripts written for sfall read and write
+// by original address (see sfall_memory.cc).
+Object* inventoryGetDude();
+int inventoryGetCurrentStack();
+int inventoryGetTargetCurrentStack();
+int inventoryGetDudeFid();
+void inventorySetDudeFid(int fid);
+int inventoryGetDudeRotation();
+void inventorySetDudeRotation(int rotation);
+// 0x470650 display_body_ and 0x476394 container_exit_, for call_offset.
+void inventoryDisplayBody(int fid, int inventoryWindowType);
+void inventoryContainerExit(int keyCode, int inventoryWindowType);
+
 enum class InvenSlot : int;
 
 #define INVENTORY_SLOT_WIDTH 64

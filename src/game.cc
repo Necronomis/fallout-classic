@@ -62,6 +62,7 @@
 #include "sfall_global_vars.h"
 #include "sfall_ini.h"
 #include "sfall_lists.h"
+#include "sfall_memory.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "skilldex.h"
@@ -919,7 +920,9 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
         break;
     case KEY_F6:
         if (1) {
-            soundPlayFile("ib1p1xx1");
+            if (sfallMemoryQuickSaveSound()) {
+                soundPlayFile("ib1p1xx1");
+            }
 
             int rc = lsgSaveGame(LoadSaveMode::Quick);
             if (rc == -1) {
