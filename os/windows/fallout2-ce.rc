@@ -1,1 +1,30 @@
 IDI_ICON1 ICON DISCARDABLE "fallout2-ce.ico"
+
+// Fallout Classic: say what this program is. An unsigned exe with no version
+// block gives Windows nothing to show for it.
+#include <winver.h>
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Fallout Classic (personal build)"
+            VALUE "FileDescription", "Fallout Classic, a fork of Fallout 2 Community Edition"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "fallout2-ce"
+            VALUE "OriginalFilename", "fallout2-ce.exe"
+            VALUE "ProductName", "Fallout Classic"
+            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "LegalCopyright", "Engine source: github.com/fallout2-ce/fallout2-ce"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END
