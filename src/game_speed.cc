@@ -56,11 +56,12 @@ static void updateControls()
         if (togglePressed) {
             if (!toggleHeld) enabled = !enabled;
         } else {
-            const int keys[] = { settings.speed.key_0, settings.speed.key_1,
-                settings.speed.key_2, settings.speed.key_3 };
-            const int percentages[] = { settings.speed.preset_0, settings.speed.preset_1,
-                settings.speed.preset_2, settings.speed.preset_3 };
-            for (int index = 0; index < 4; index++) {
+            const SpeedSettings& speed = settings.speed;
+            const int keys[] = { speed.key_0, speed.key_1, speed.key_2, speed.key_3, speed.key_4,
+                speed.key_5, speed.key_6, speed.key_7, speed.key_8, speed.key_9 };
+            const int percentages[] = { speed.preset_0, speed.preset_1, speed.preset_2, speed.preset_3, speed.preset_4,
+                speed.preset_5, speed.preset_6, speed.preset_7, speed.preset_8, speed.preset_9 };
+            for (int index = 0; index < 10; index++) {
                 if (keys[index] != 0 && sfall_kb_is_key_pressed(keys[index])) {
                     selectedPercent = std::clamp(percentages[index], 1, 1000);
                     break;

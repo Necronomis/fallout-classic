@@ -17,6 +17,7 @@
 #include "mouse.h"
 #include "movie.h"
 #include "sfall_kb_helpers.h"
+#include "settings.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
 #include "text_font.h"
@@ -1016,6 +1017,12 @@ void _GNW95_process_message()
         case SDL_MOUSEWHEEL:
             if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
                 inputHandleMouseClickHook(e.button.button, e.type == SDL_MOUSEBUTTONDOWN);
+
+                // SFALL: MiddleMouse.
+                if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_MIDDLE
+                    && settings.qol.middle_mouse_key != 0) {
+                    sfall_kb_press_key(settings.qol.middle_mouse_key);
+                }
             }
             handleMouseEvent(&e);
             break;

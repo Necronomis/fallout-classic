@@ -339,10 +339,22 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(preset_1, clamp(1, 1000));
     SETTING_P(preset_2, clamp(1, 1000));
     SETTING_P(preset_3, clamp(1, 1000));
+    SETTING_P(preset_4, clamp(1, 1000));
+    SETTING_P(preset_5, clamp(1, 1000));
+    SETTING_P(preset_6, clamp(1, 1000));
+    SETTING_P(preset_7, clamp(1, 1000));
+    SETTING_P(preset_8, clamp(1, 1000));
+    SETTING_P(preset_9, clamp(1, 1000));
     SETTING_P(key_0, clamp(0, 255));
     SETTING_P(key_1, clamp(0, 255));
     SETTING_P(key_2, clamp(0, 255));
     SETTING_P(key_3, clamp(0, 255));
+    SETTING_P(key_4, clamp(0, 255));
+    SETTING_P(key_5, clamp(0, 255));
+    SETTING_P(key_6, clamp(0, 255));
+    SETTING_P(key_7, clamp(0, 255));
+    SETTING_P(key_8, clamp(0, 255));
+    SETTING_P(key_9, clamp(0, 255));
     SETTING_P(modifier_key, clamp(-3, 255));
     SETTING_P(toggle_key, clamp(0, 255));
 #undef SECT
@@ -401,6 +413,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(party_loot_and_barter);
     SETTING(fast_ammo_load);
     SETTING(move_landing_marker);
+    SETTING_P(middle_mouse_key, clamp(0, 255));
 #undef SECT
 
     if (isMapper) {

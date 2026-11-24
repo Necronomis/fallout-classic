@@ -229,11 +229,24 @@ struct SpeedSettings {
     int preset_1 = 100;
     int preset_2 = 200;
     int preset_3 = 300;
+    // sfall has ten presets; 4 to 9 are off unless a key is set for them.
+    int preset_4 = 100;
+    int preset_5 = 100;
+    int preset_6 = 100;
+    int preset_7 = 100;
+    int preset_8 = 100;
+    int preset_9 = 100;
     // DirectInput scancodes, as used by sfall. Defaults: Ctrl + numpad 0..3.
     int key_0 = 0x52;
     int key_1 = 0x4F;
     int key_2 = 0x50;
     int key_3 = 0x51;
+    int key_4 = 0;
+    int key_5 = 0;
+    int key_6 = 0;
+    int key_7 = 0;
+    int key_8 = 0;
+    int key_9 = 0;
     int modifier_key = -1;
     int toggle_key = 0;
 };
@@ -295,6 +308,9 @@ struct QolSettings {
     bool party_loot_and_barter = false;
     bool fast_ammo_load = true;
     bool move_landing_marker = true;
+    // DirectInput scancode of the key the middle mouse button presses, as
+    // sfall's MiddleMouse. The default, B, switches between the two hands.
+    int middle_mouse_key = 0x30;
 };
 
 struct MapperSettings {

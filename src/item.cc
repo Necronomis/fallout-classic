@@ -1739,6 +1739,16 @@ int weaponGetRange(Object* critter, HitMode hitMode)
     return 1;
 }
 
+// sfall's FastShotFix: how the Fast Shot trait treats attacks that are not
+// ranged. 0 - Fallout 2, 1 - aimed hand-to-hand attacks allowed, 2 - one AP
+// less for every attack, 3 - one AP less with every weapon (Fallout 1).
+static int fastShotFixMode()
+{
+    int mode = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", &mode, 0);
+    return mode;
+}
+
 // Returns action points required for hit mode.
 //
 // 0x478B24
@@ -1781,7 +1791,11 @@ int weaponGetActionPointCost(Object* critter, HitMode hitMode, bool aiming)
 
             if (critter == gDude) {
                 if (traitIsSelectedAndActive(TRAIT_FAST_SHOT)) {
-                    if (weaponGetRange(critter, hitMode) > 2) {
+                    // SFALL: FastShotFix. 3 - Fallout 1: one AP less with
+                    // any weapon; 2 - with any attack (unarmed below);
+                    // otherwise ranged attacks only.
+                    int fastShotFix = fastShotFixMode();
+                    if (fastShotFix >= 2 || weaponGetRange(critter, hitMode) > 2) {
                         actionPoints--;
                     }
                 }
@@ -1789,6 +1803,10 @@ int weaponGetActionPointCost(Object* critter, HitMode hitMode, bool aiming)
         } else {
             actionPoints = 3;
         }
+    }
+
+    if (critter == gDude && weapon == nullptr && fastShotFixMode() == 2 && traitIsSelectedAndActive(TRAIT_FAST_SHOT)) {
+        actionPoints--;
     }
 
     if (critter == gDude) {
@@ -1930,9 +1948,7 @@ bool critterCanAim(Object* critter, HitMode hitMode)
         // SFALL: FastShotFix=1 (Haenlomal's tweak). Fast Shot gives up aimed
         // shots with ranged and thrown weapons only; hand-to-hand attacks
         // can still be aimed.
-        int fastShotFix = 0;
-        configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", &fastShotFix, 0);
-        if (fastShotFix != 1) {
+        if (fastShotFixMode() != 1) {
             return false;
         }
 
