@@ -396,6 +396,21 @@ void gameTimeSetTime(unsigned int time)
     gGameTime = time;
 }
 
+// The number of years the game lasts: 13 in Fallout 2, sfall's TimeLimit
+// (0 to 13) for games that end sooner.
+static unsigned int gameTimeLimitYears()
+{
+    static int years = -1;
+    if (years == -1 && gContentConfig.isInitialized()) {
+        years = 13;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "time_limit_years", &years, 13);
+        if (years < 0 || years > 13) {
+            years = 13;
+        }
+    }
+    return years == -1 ? 13 : years;
+}
+
 // 0x4A34CC inc_game_time
 void gameTimeAddTicks(int ticks)
 {
@@ -404,7 +419,7 @@ void gameTimeAddTicks(int ticks)
     bool shouldProcessGameTimeEvent = false;
 
     unsigned int year = gGameTime / GAME_TIME_TICKS_PER_YEAR;
-    if (year >= 13) {
+    if (year >= gameTimeLimitYears()) {
         endgameSetupDeathEnding(ENDGAME_DEATH_ENDING_REASON_TIMEOUT);
         _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
     }

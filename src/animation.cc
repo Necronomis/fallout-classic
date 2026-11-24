@@ -10,6 +10,7 @@
 #include "art.h"
 #include "color.h"
 #include "combat.h"
+#include "content_config.h"
 #include "combat_ai.h"
 #include "critter.h"
 #include "debug.h"
@@ -42,13 +43,18 @@
 
 namespace fallout {
 
-// sfall exposes this as [Misc] AnimationsAtOnceLimit. Keep CE aligned with
-// sfall's default 64 total / 52 non-reserved slots for now; this can become
-// configurable later.
-#define ANIMATION_SEQUENCE_LIST_CAPACITY 64
+// sfall exposes this as [Misc] AnimationsAtOnceLimit: 64 by default, up to
+// 127, with 12 slots held back for reserved requests. The lists are sized
+// for the maximum; |gAnimationsAtOnceLimit| is how much of them is in use.
+#define ANIMATION_SEQUENCE_LIST_MAX 127
 #define ANIMATION_DESCRIPTION_LIST_CAPACITY 55
-#define ANIMATION_SAD_LIST_CAPACITY 64
-#define ANIMATION_NON_RESERVED_LIST_CAPACITY 52
+#define ANIMATION_RESERVED_SLOTS 12
+
+static int gAnimationsAtOnceLimit = 64;
+
+#define ANIMATION_SEQUENCE_LIST_CAPACITY gAnimationsAtOnceLimit
+#define ANIMATION_SAD_LIST_CAPACITY gAnimationsAtOnceLimit
+#define ANIMATION_NON_RESERVED_LIST_CAPACITY (gAnimationsAtOnceLimit - ANIMATION_RESERVED_SLOTS)
 
 #define ANIMATION_SEQUENCE_FORCED 0x01
 
@@ -363,7 +369,7 @@ static bool gAnimationInStop = false;
 static bool _anim_in_bk = false;
 
 // 0x530014 sad
-static AnimationSad gAnimationSads[ANIMATION_SAD_LIST_CAPACITY];
+static AnimationSad gAnimationSads[ANIMATION_SEQUENCE_LIST_MAX];
 
 #define PATH_NODE_CAPACITY 10000
 
@@ -371,7 +377,7 @@ static AnimationSad gAnimationSads[ANIMATION_SAD_LIST_CAPACITY];
 static PathNode gClosedPathNodeList[PATH_NODE_CAPACITY];
 
 // 0x54CC14 anim_set
-static AnimationSequence gAnimationSequences[ANIMATION_SEQUENCE_LIST_CAPACITY];
+static AnimationSequence gAnimationSequences[ANIMATION_SEQUENCE_LIST_MAX];
 
 // 0x561814 seen_tile
 static unsigned char gPathfinderProcessedTiles[5000];
@@ -386,6 +392,9 @@ static int gAnimationDescriptionCurrentIndex;
 // 0x413A20
 void animationInit()
 {
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "animations_at_once_limit", &gAnimationsAtOnceLimit, 64);
+    gAnimationsAtOnceLimit = std::clamp(gAnimationsAtOnceLimit, 32, ANIMATION_SEQUENCE_LIST_MAX);
+
     gAnimationInInit = true;
     animationReset();
     gAnimationInInit = false;

@@ -1045,6 +1045,7 @@ static Map wmForceEncounterMapId = MAP_INVALID;
 static EncounterFlag wmForceEncounterFlags = ENCOUNTER_FLAG_NONE;
 static bool wmEncounterDetectionEnabled = true;
 static int worldmapTravelDelay;
+static int worldmapSlots = 0;
 static unsigned int wmLastTravelTick;
 static int worldmapTrailMarkers;
 static bool worldmapTerrainInfo;
@@ -1474,6 +1475,12 @@ int wmWorldMap_init()
     // SFALL
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", &townMapHotkeysFix, true);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", &worldmapTravelDelay, 0);
+    configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "slots", &worldmapSlots, 0);
+    if (worldmapSlots < 0 || worldmapSlots > 127) {
+        worldmapSlots = 0;
+    } else if (worldmapSlots != 0 && worldmapSlots < 7) {
+        worldmapSlots = 7;
+    }
     worldmapTravelDelay = std::clamp(worldmapTravelDelay, 0, 150);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "trail_markers", &worldmapTrailMarkers, 0);
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "terrain_info", &worldmapTerrainInfo, false);
@@ -4949,6 +4956,12 @@ static void wmInterfaceScrollTabsStart(int delta)
 {
     int tabsScrollMaxOffsetY = std::max(0,
         wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_HEIGHT + 52));
+
+    // SFALL: WorldMapSlots. The list ends after this many towns, whatever the
+    // height of the background art.
+    if (worldmapSlots != 0) {
+        tabsScrollMaxOffsetY = (worldmapSlots - 7) * WM_TOWN_LIST_SLOT_HEIGHT;
+    }
 
     // SFALL: Fix world map cities list scrolling bug that might leave buttons
     // in the disabled state.

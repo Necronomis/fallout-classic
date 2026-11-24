@@ -9,6 +9,7 @@
 #include "automap.h"
 #include "color.h"
 #include "config.h"
+#include "content_config.h"
 #include "dbox.h"
 #include "debug.h"
 #include "draw.h"
@@ -17,6 +18,7 @@
 #include "game_sound.h"
 #include "graph_lib.h"
 #include "input.h"
+#include "inventory.h"
 #include "item.h"
 #include "kb.h"
 #include "map.h"
@@ -460,6 +462,20 @@ void automapShow(bool isInGame, bool isUsingScanner)
                     if (ProtoId(item2) == ItemProtoTypeId::MotionSensor) {
                         scanner = item2;
                     }
+                }
+
+                // SFALL: MotionScannerFlags. 1 - a sensor anywhere in the
+                // inventory will do; 2 - it needs no charges.
+                int scannerFlags = 0;
+                configGetInt(&gContentConfig, CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", &scannerFlags, 0);
+                if (scanner == nullptr && (scannerFlags & 1) != 0) {
+                    scanner = objectGetCarriedObjectByProtoId(gDude, ItemProtoTypeId::MotionSensor);
+                }
+
+                if (scanner != nullptr && (scannerFlags & 2) != 0) {
+                    needsRefresh = true;
+                    gAutomapFlags |= AUTOMAP_WITH_SCANNER;
+                    break;
                 }
 
                 if (scanner != nullptr && miscItemGetCharges(scanner) > 0) {

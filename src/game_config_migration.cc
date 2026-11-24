@@ -291,6 +291,12 @@ namespace {
         { kSfallMisc, "Science", CONTENT_CONFIG_SKILLDEX_SECTION, "science", "293" },
         { kSfallMisc, "Repair", CONTENT_CONFIG_SKILLDEX_SECTION, "repair", "293" },
         // [worldmap]
+        { kSfallMisc, "TimeLimit", CONTENT_CONFIG_MISC_SECTION, "time_limit_years", "13" },
+        { kSfallMisc, "AnimationsAtOnceLimit", CONTENT_CONFIG_MISC_SECTION, "animations_at_once_limit", "64" },
+        { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
+        { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
+        { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
+
         { kSfallMisc, "TownMapHotkeysFix", CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", "1" },
         { kSfallMisc, "DisableHorrigan", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_horrigan", "0" },
         { kSfallMisc, "CityRepsList", CONTENT_CONFIG_WORLDMAP_SECTION, "city_reputation_list" },

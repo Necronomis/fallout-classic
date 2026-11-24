@@ -1927,7 +1927,20 @@ char weaponGetSoundId(Object* weapon)
 bool critterCanAim(Object* critter, HitMode hitMode)
 {
     if (critter == gDude && traitIsSelectedAndActive(TRAIT_FAST_SHOT)) {
-        return false;
+        // SFALL: FastShotFix=1 (Haenlomal's tweak). Fast Shot gives up aimed
+        // shots with ranged and thrown weapons only; hand-to-hand attacks
+        // can still be aimed.
+        int fastShotFix = 0;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", &fastShotFix, 0);
+        if (fastShotFix != 1) {
+            return false;
+        }
+
+        Object* fastShotWeapon = critterGetWeaponForHitMode(critter, hitMode);
+        if (weaponGetAttackTypeForHitMode(fastShotWeapon, hitMode) >= ATTACK_TYPE_THROW
+            && weaponGetRange(critter, hitMode) >= 2) {
+            return false;
+        }
     }
 
     Object* weapon = critterGetWeaponForHitMode(critter, hitMode);
