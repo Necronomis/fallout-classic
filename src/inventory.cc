@@ -1132,7 +1132,14 @@ static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int 
     } else if (scroller.keyPageDown != -1 && keyCode == scroller.keyPageDown) {
         inventoryScrollerPage(scroller, 1);
     } else if (scroller.keyHome != -1 && keyCode == scroller.keyHome) {
-        inventoryScrollerJumpTo(scroller, 0);
+        // Home always redraws the list, as in the original, even from the top:
+        // scripts tap it to refresh the list after changing the inventory
+        // (Nevada's inventory filter).
+        *scroller.offsetPtr = 0;
+        scroller.redraw(scroller, scroller.redrawContext);
+        if (scroller.refreshWindow) {
+            windowRefresh(gInventoryWindow);
+        }
     } else if (scroller.keyEnd != -1 && keyCode == scroller.keyEnd) {
         inventoryScrollerJumpTo(scroller, scroller.totalItems - scroller.visibleSlots);
     }

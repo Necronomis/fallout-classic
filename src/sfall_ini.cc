@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "config.h"
 #include "debug.h"
@@ -338,17 +339,92 @@ static const ConfigSection* sfall_find_section_in_config(Config* config, const c
     return static_cast<const ConfigSection*>(sectionEntry->value);
 }
 
-// Copies a config section's key/value pairs into an associative array.
-static void copyConfigSectionToArray(ArrayId arrayId, const ConfigSection* section, Program* program)
+// The keys of a section in the order the file has them. A Config keeps its
+// keys sorted, but sfall hands a section to scripts in file order and scripts
+// count on it (Nevada's inventory filter maps hotkeys to filters by position).
+static std::vector<std::string> sfall_read_section_key_order(const char* iniFileName, const char* sectionName)
 {
-    for (int i = 0; i < section->entriesLength; ++i) {
-        const DictionaryEntry* entry = &(section->entries[i]);
+    std::vector<std::string> keys;
+
+    FILE* stream = nullptr;
+    char path[COMPAT_MAX_PATH];
+    if (basePath[0] != '\0' && !is_system_file_name(iniFileName)) {
+        snprintf(path, sizeof(path), "%s\\%s", basePath, iniFileName);
+        stream = compat_fopen(path, "rt");
+    }
+    if (stream == nullptr) {
+        sfall_build_relative_ini_path(iniFileName, path, sizeof(path));
+        stream = compat_fopen(path, "rt");
+    }
+    if (stream == nullptr) {
+        return keys;
+    }
+
+    bool inSection = false;
+    char line[1024];
+    while (fgets(line, sizeof(line), stream) != nullptr) {
+        char* start = line;
+        while (*start == ' ' || *start == '\t') {
+            start++;
+        }
+
+        if (*start == '[') {
+            char* end = strchr(start, ']');
+            if (end != nullptr) {
+                *end = '\0';
+                inSection = compat_stricmp(start + 1, sectionName) == 0;
+            }
+            continue;
+        }
+
+        if (!inSection || *start == ';' || *start == '#') {
+            continue;
+        }
+
+        char* separator = strchr(start, '=');
+        if (separator == nullptr) {
+            continue;
+        }
+
+        while (separator > start && (separator[-1] == ' ' || separator[-1] == '\t')) {
+            separator--;
+        }
+        keys.emplace_back(start, separator - start);
+    }
+
+    fclose(stream);
+    return keys;
+}
+
+// Copies a config section's key/value pairs into an associative array, in the
+// order of |keyOrder| first and then whatever that did not name.
+static void copyConfigSectionToArray(ArrayId arrayId, const ConfigSection* section, Program* program, const std::vector<std::string>& keyOrder)
+{
+    std::vector<bool> copied(section->entriesLength, false);
+
+    auto copy = [&](int index) {
+        const DictionaryEntry* entry = &(section->entries[index]);
         const char* key = entry->key;
         const char* value = *(static_cast<char**>(entry->value));
 
-        if (key != nullptr && value != nullptr) {
+        if (!copied[index] && key != nullptr && value != nullptr) {
             SetArray(arrayId, programMakeString(program, key), programMakeString(program, value), false, program);
         }
+        copied[index] = true;
+    };
+
+    for (const std::string& wanted : keyOrder) {
+        for (int index = 0; index < section->entriesLength; index++) {
+            const char* key = section->entries[index].key;
+            if (key != nullptr && compat_stricmp(key, wanted.c_str()) == 0) {
+                copy(index);
+                break;
+            }
+        }
+    }
+
+    for (int index = 0; index < section->entriesLength; index++) {
+        copy(index);
     }
 }
 
@@ -394,7 +470,7 @@ void mf_get_ini_section(OpcodeContext& ctx)
     if (config != nullptr) {
         const ConfigSection* section = sfall_find_section_in_config(config, sectionName);
         if (section != nullptr) {
-            copyConfigSectionToArray(arrayId, section, ctx.program());
+            copyConfigSectionToArray(arrayId, section, ctx.program(), sfall_read_section_key_order(filePath, sectionName));
         }
     }
 
@@ -444,7 +520,7 @@ static ArrayId sfall_build_config_array(const Config* config, Program* program)
         const auto* section = static_cast<const ConfigSection*>(sectionEntry->value);
 
         ArrayId sectionArrayId = CreateArray(-1, 0);
-        copyConfigSectionToArray(sectionArrayId, section, program);
+        copyConfigSectionToArray(sectionArrayId, section, program, {});
 
         SetArray(arrayId, programMakeString(program, sectionEntry->key), ProgramValue(sectionArrayId), false, program);
     }
