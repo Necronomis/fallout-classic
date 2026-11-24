@@ -88,6 +88,15 @@ void queueInit()
     gQueueListHead = nullptr;
 }
 
+// Moves every pending event |ticks| earlier, when the game clock is wound
+// back. An event already due stays due.
+void queueShiftTimes(unsigned int ticks)
+{
+    for (QueueListNode* node = gQueueListHead; node != nullptr; node = node->next) {
+        node->time = node->time > ticks ? node->time - ticks : 0;
+    }
+}
+
 // 0x4A2330 queue_reset
 int queueExit()
 {

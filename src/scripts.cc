@@ -1,6 +1,7 @@
 #include "scripts.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -324,10 +325,56 @@ unsigned int gameTimeGetTime()
     return gGameTime;
 }
 
+// sfall's TimeLimit. 0 to 13: the number of years the game lasts (13 in
+// Fallout 2). Below zero there is no limit: the 32-bit clock is wound back 13
+// years whenever it gets that far, and with -2 or -3 the years wound back are
+// added to the date so the calendar keeps counting.
+static int gameTimeLimit()
+{
+    static int limit = INT_MAX;
+    if (limit == INT_MAX && gContentConfig.isInitialized()) {
+        limit = 13;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "time_limit_years", &limit, 13);
+        if (limit < -3 || limit > 13) {
+            limit = 13;
+        }
+    }
+    return limit == INT_MAX ? 13 : limit;
+}
+
+// Years taken off the clock so far (saved in sfallgv.sav, as sfall does).
+static int gGameTimeAddedYears = 0;
+
+int gameTimeGetAddedYears()
+{
+    return gGameTimeAddedYears;
+}
+
+void gameTimeSetAddedYears(int years)
+{
+    gGameTimeAddedYears = years;
+}
+
+// Winds the clock back 13 years once it has run that far (no time limit).
+static void gameTimeWrap()
+{
+    const unsigned int span = 13u * GAME_TIME_TICKS_PER_YEAR;
+    if (gameTimeLimit() >= 0 || gGameTime < span) {
+        return;
+    }
+
+    gGameTime -= span;
+    gGameTimeAddedYears += 13;
+    queueShiftTimes(span);
+}
+
 // 0x4A3338
 void gameTimeGetDate(int* monthPtr, int* dayPtr, int* yearPtr)
 {
     int year = (gGameTime / GAME_TIME_TICKS_PER_DAY + gStartDay) / 365 + gStartYear;
+    if (gameTimeLimit() <= -2) {
+        year += gGameTimeAddedYears;
+    }
     int month = gStartMonth;
     int day = (gGameTime / GAME_TIME_TICKS_PER_DAY + gStartDay) % 365;
 
@@ -396,21 +443,6 @@ void gameTimeSetTime(unsigned int time)
     gGameTime = time;
 }
 
-// The number of years the game lasts: 13 in Fallout 2, sfall's TimeLimit
-// (0 to 13) for games that end sooner.
-static unsigned int gameTimeLimitYears()
-{
-    static int years = -1;
-    if (years == -1 && gContentConfig.isInitialized()) {
-        years = 13;
-        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "time_limit_years", &years, 13);
-        if (years < 0 || years > 13) {
-            years = 13;
-        }
-    }
-    return years == -1 ? 13 : years;
-}
-
 // 0x4A34CC inc_game_time
 void gameTimeAddTicks(int ticks)
 {
@@ -418,8 +450,10 @@ void gameTimeAddTicks(int ticks)
 
     bool shouldProcessGameTimeEvent = false;
 
+    gameTimeWrap();
+
     unsigned int year = gGameTime / GAME_TIME_TICKS_PER_YEAR;
-    if (year >= gameTimeLimitYears()) {
+    if (gameTimeLimit() >= 0 && year >= static_cast<unsigned int>(gameTimeLimit())) {
         endgameSetupDeathEnding(ENDGAME_DEATH_ENDING_REASON_TIMEOUT);
         _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
     }
@@ -2016,6 +2050,7 @@ int _scr_game_init()
     gScriptsEnabled = true;
     gGameModeEnabled = 1;
     gGameTime = 1;
+    gGameTimeAddedYears = 0;
     scriptsResetUniqueObjectIdCounter();
     gameTimeSetTime(gStartTimeTicks);
     tickersAdd(_doBkProcesses);

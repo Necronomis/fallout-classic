@@ -158,10 +158,15 @@ bool sfallSaveGameData(File* stream)
         return false;
     }
 
-    // Write zeros for CE-unimplemented fields: addedYears, fakeTraitsCount,
+    if (!sfallWriteInt32LE(stream, gameTimeGetAddedYears())) {
+        debugPrint("LOADSAVE (SFALL): ** Error saving added years **\n");
+        return false;
+    }
+
+    // Write zeros for CE-unimplemented fields: fakeTraitsCount,
     // fakePerksCount, fakeSelectablePerksCount
     int32_t zero = 0;
-    for (int32_t i = 0; i < 4; i++) {
+    for (int32_t i = 0; i < 3; i++) {
         if (fileWrite(&zero, sizeof(zero), 1, stream) != 1) {
             debugPrint("LOADSAVE (SFALL): ** Error saving stub fields **\n");
             return false;
@@ -193,6 +198,8 @@ bool sfallSaveGameData(File* stream)
 
 bool sfallLoadGameData(File* stream)
 {
+    gameTimeSetAddedYears(0);
+
     if (!sfall_gl_vars_load(stream)) {
         debugPrint("LOADSAVE (SFALL): ** Error loading global vars **\n");
         return false;
@@ -204,10 +211,17 @@ bool sfallLoadGameData(File* stream)
         return true; // old save, stop gracefully
     }
 
-    // Skip sections CE doesn't implement: addedYears, fakeTraitsCount,
+    int32_t addedYears = 0;
+    if (fileRead(&addedYears, sizeof(addedYears), 1, stream) != 1) {
+        scriptsRestoreUniqueObjectIdCounter(nextObjectId);
+        return true; // old save, stop gracefully
+    }
+    gameTimeSetAddedYears(addedYears);
+
+    // Skip sections CE doesn't implement: fakeTraitsCount,
     // fakePerksCount, fakeSelectablePerksCount
     int32_t ignored;
-    for (int32_t i = 0; i < 4; i++) {
+    for (int32_t i = 0; i < 3; i++) {
         if (fileRead(&ignored, sizeof(ignored), 1, stream) != 1) {
             scriptsRestoreUniqueObjectIdCounter(nextObjectId);
             return true; // old save, stop gracefully

@@ -264,6 +264,8 @@ void gameTimeGetDate(int* monthPtr, int* dayPtr, int* yearPtr);
 int gameTimeGetHour();
 char* gameTimeGetTimeString();
 void gameTimeAddTicks(int ticks);
+int gameTimeGetAddedYears();
+void gameTimeSetAddedYears(int years);
 void gameTimeAddSeconds(int seconds);
 void gameTimeSetTime(unsigned int time);
 int gameTimeScheduleUpdateEvent();

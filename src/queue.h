@@ -78,6 +78,7 @@ int queueRemoveEventsByType(Object* owner, EventType eventType);
 bool queueHasEvent(Object* owner, EventType eventType);
 int queueProcessEvents();
 void queueClear();
+void queueShiftTimes(unsigned int ticks);
 void queueClearByEventType(EventType eventType, QueueEventHandler* fn);
 unsigned int queueGetNextEventTime();
 void queueClearMapExitExplosions();
