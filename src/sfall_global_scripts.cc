@@ -12,6 +12,7 @@
 #include "platform_compat.h"
 #include "scripts.h"
 #include "sfall_config.h"
+#include "sfall_script_hooks.h"
 
 namespace fallout {
 
@@ -43,8 +44,16 @@ struct GlobalScript {
     int timerProcessingDepth = 0;
 };
 
+// A scripts\hs_<name>.int file and the hooks it answers.
+struct HookScriptFile {
+    std::string path;
+    std::vector<HookType> hookTypes;
+};
+
 struct GlobalScriptsState {
     std::vector<std::string> paths;
+    std::vector<HookScriptFile> hookScriptFiles;
+    bool initingHookScripts = false;
     std::vector<GlobalScript> globalScripts;
 };
 
@@ -94,6 +103,24 @@ bool sfall_gl_scr_init()
 
     std::sort(state->paths.begin(), state->paths.end());
 
+    // Hook scripts found by name. They are not in the gl*.int list above.
+    int legacyCount;
+    const LegacyHookScript* legacy = scriptHooksLegacyScripts(&legacyCount);
+    for (int index = 0; index < legacyCount; index++) {
+        char path[COMPAT_MAX_PATH];
+        snprintf(path, sizeof(path), "%s\\%s.int", dir, legacy[index].name);
+
+        if (!state->hookScriptFiles.empty() && state->hookScriptFiles.back().path == path) {
+            state->hookScriptFiles.back().hookTypes.push_back(legacy[index].hookType);
+            continue;
+        }
+
+        int size;
+        if (dbGetFileSize(path, &size) == 0) {
+            state->hookScriptFiles.push_back({ path, { legacy[index].hookType } });
+        }
+    }
+
     return true;
 }
 
@@ -114,8 +141,50 @@ void sfall_gl_scr_exit()
     }
 }
 
+// Loads the hs_*.int scripts and runs each once with init_hook() returning 1,
+// as sfall does before it loads global scripts. A script that did not register
+// itself from that run answers its hook with its start procedure.
+static void sfall_gl_scr_exec_hook_scripts()
+{
+    for (auto& file : state->hookScriptFiles) {
+        Program* program = programCreateByPath(file.path.c_str());
+        if (program == nullptr) {
+            continue;
+        }
+
+        scriptDetachedContextRegister(program, DetachedScriptOwnerKind::GlobalScript);
+
+        GlobalScript scr;
+        scr.program = program;
+
+        for (ScriptProc action = SCRIPT_PROC_FIRST; action < SCRIPT_PROC_COUNT; action++) {
+            scr.procs[action] = programFindProcedure(program, gScriptProcNames[action]);
+        }
+
+        int startProc = scr.procs[SCRIPT_PROC_START];
+        state->globalScripts.push_back(std::move(scr));
+
+        state->initingHookScripts = true;
+        programInterpret(program, -1);
+        state->initingHookScripts = false;
+
+        if (startProc > 0) {
+            for (HookType hookType : file.hookTypes) {
+                scriptHooksRegister(program, hookType, startProc);
+            }
+        }
+    }
+}
+
+bool sfall_gl_scr_is_initing_hook_scripts()
+{
+    return state != nullptr && state->initingHookScripts;
+}
+
 void sfall_gl_scr_exec_start_proc()
 {
+    sfall_gl_scr_exec_hook_scripts();
+
     for (auto& path : state->paths) {
         Program* program = programCreateByPath(path.c_str());
         if (program != nullptr) {

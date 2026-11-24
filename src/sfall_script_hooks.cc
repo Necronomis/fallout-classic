@@ -212,6 +212,56 @@ bool scriptHooksRegister(Program* program, const HookType hookType, const int pr
     return true; // register success
 }
 
+const LegacyHookScript* scriptHooksLegacyScripts(int* countPtr)
+{
+    // Same names as sfall's LoadHookScript calls. hs_stdprocedure serves both
+    // of its hooks.
+    static const LegacyHookScript scripts[] = {
+        { "hs_tohit", HOOK_TOHIT },
+        { "hs_afterhitroll", HOOK_AFTERHITROLL },
+        { "hs_calcapcost", HOOK_CALCAPCOST },
+        { "hs_deathanim2", HOOK_DEATHANIM2 },
+        { "hs_combatdamage", HOOK_COMBATDAMAGE },
+        { "hs_ondeath", HOOK_ONDEATH },
+        { "hs_useobjon", HOOK_USEOBJON },
+        { "hs_removeinvenobj", HOOK_REMOVEINVENOBJ },
+        { "hs_barterprice", HOOK_BARTERPRICE },
+        { "hs_movecost", HOOK_MOVECOST },
+        { "hs_itemdamage", HOOK_ITEMDAMAGE },
+        { "hs_ammocost", HOOK_AMMOCOST },
+        { "hs_useobj", HOOK_USEOBJ },
+        { "hs_keypress", HOOK_KEYPRESS },
+        { "hs_mouseclick", HOOK_MOUSECLICK },
+        { "hs_useskill", HOOK_USESKILL },
+        { "hs_steal", HOOK_STEAL },
+        { "hs_withinperception", HOOK_WITHINPERCEPTION },
+        { "hs_inventorymove", HOOK_INVENTORYMOVE },
+        { "hs_invenwield", HOOK_INVENWIELD },
+        { "hs_adjustfid", HOOK_ADJUSTFID },
+        { "hs_combatturn", HOOK_COMBATTURN },
+        { "hs_cartravel", HOOK_CARTRAVEL },
+        { "hs_setglobalvar", HOOK_SETGLOBALVAR },
+        { "hs_resttimer", HOOK_RESTTIMER },
+        { "hs_gamemodechange", HOOK_GAMEMODECHANGE },
+        { "hs_useanimobj", HOOK_USEANIMOBJ },
+        { "hs_explosivetimer", HOOK_EXPLOSIVETIMER },
+        { "hs_descriptionobj", HOOK_DESCRIPTIONOBJ },
+        { "hs_useskillon", HOOK_USESKILLON },
+        { "hs_sneak", HOOK_SNEAK },
+        { "hs_stdprocedure", HOOK_STDPROCEDURE },
+        { "hs_stdprocedure", HOOK_STDPROCEDURE_END },
+        { "hs_encounter", HOOK_ENCOUNTER },
+        { "hs_adjustrads", HOOK_ADJUSTRADS },
+        { "hs_rollcheck", HOOK_ROLLCHECK },
+        { "hs_bestweapon", HOOK_BESTWEAPON },
+        { "hs_canuseweapon", HOOK_CANUSEWEAPON },
+        { "hs_buildsfxweapon", HOOK_BUILDSFXWEAPON },
+    };
+
+    *countPtr = static_cast<int>(sizeof(scripts) / sizeof(scripts[0]));
+    return scripts;
+}
+
 /*
 Runs before/after Fallout executes a standard procedure (handler) in any script
 of any object. This hook will not be executed for `start`, `critter_p_proc`,

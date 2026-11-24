@@ -44,6 +44,7 @@
 #include "sfall_ini.h"
 #include "sfall_kb_helpers.h"
 #include "sfall_lists.h"
+#include "sfall_memory.h"
 #include "sfall_metarules.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
@@ -105,22 +106,71 @@ static void op_obj_is_carrying_obj(Program* program)
     programStackPushInteger(program, count);
 }
 
-// read_byte
-static void op_read_byte(Program* program)
+// read_byte, read_short, read_int
+//
+// Original-exe addresses are served by the map in sfall_memory.cc.
+static void readMemory(Program* program, int size, const char* opcodeName)
 {
-    int addr = programStackPopInteger(program);
+    unsigned int addr = static_cast<unsigned int>(programStackPopInteger(program));
 
     int value = 0;
-    switch (addr) {
-    case 0x56D38C:
+    if (size == 1 && addr == 0x56D38C) {
         value = combatGetTargetHighlight();
-        break;
-    default:
-        debugPrint("%s: attempt to 'read_byte' at 0x%x", program->name, addr);
-        break;
+    } else if (!sfallMemoryRead(addr, size, &value)) {
+        debugPrint("%s: attempt to '%s' at 0x%x", program->name, opcodeName, addr);
     }
 
     programStackPushInteger(program, value);
+}
+
+static void op_read_byte(Program* program)
+{
+    readMemory(program, 1, "read_byte");
+}
+
+static void op_read_short(Program* program)
+{
+    readMemory(program, 2, "read_short");
+}
+
+static void op_read_int(Program* program)
+{
+    readMemory(program, 4, "read_int");
+}
+
+// write_byte, write_short, write_int
+static void writeMemory(Program* program, int size, const char* opcodeName)
+{
+    int value = programStackPopInteger(program);
+    unsigned int addr = static_cast<unsigned int>(programStackPopInteger(program));
+
+    if (!sfallMemoryWrite(addr, size, value)) {
+        debugPrint("%s: attempt to '%s' at 0x%x", program->name, opcodeName, addr);
+    }
+}
+
+static void op_write_byte(Program* program)
+{
+    writeMemory(program, 1, "write_byte");
+}
+
+static void op_write_short(Program* program)
+{
+    writeMemory(program, 2, "write_short");
+}
+
+static void op_write_int(Program* program)
+{
+    writeMemory(program, 4, "write_int");
+}
+
+// init_hook
+//
+// 1 while a hs_*.int hook script runs for the first time after the game
+// starts or loads, 0 when it runs for its hook.
+static void op_init_hook(Program* program)
+{
+    programStackPushInteger(program, sfall_gl_scr_is_initing_hook_scripts() ? 1 : 0);
 }
 
 // set_pc_base_stat
@@ -2300,12 +2350,17 @@ void sfallOpcodesInit()
     // 0x8156 - int   read_byte(int address)
     interpreterRegisterOpcode(0x8156, op_read_byte);
     // 0x8157 - int   read_short(int address)
+    interpreterRegisterOpcode(0x8157, op_read_short);
     // 0x8158 - int   read_int(int address)
+    interpreterRegisterOpcode(0x8158, op_read_int);
     // 0x8159 - string read_string(int address)
 
-    // ^ 0x81cf - void  write_byte(int address, int value)
-    // ^ 0x81d0 - void  write_short(int address, int value)
-    // ^ 0x81d1 - void  write_int(int address, int value)
+    // 0x81cf - void  write_byte(int address, int value)
+    interpreterRegisterOpcode(0x81cf, op_write_byte);
+    // 0x81d0 - void  write_short(int address, int value)
+    interpreterRegisterOpcode(0x81d0, op_write_short);
+    // 0x81d1 - void  write_int(int address, int value)
+    interpreterRegisterOpcode(0x81d1, op_write_int);
     // ^ 0x821b - void  write_string(int address, string value)
 
     // ^ 0x81d2 - void  call_offset_v0(int address)
@@ -2618,7 +2673,9 @@ void sfallOpcodesInit()
     // 0x81e5 - void  set_sfall_return(any value)
     interpreterRegisterOpcode(0x81e5, op_set_sfall_return);
 
-    // 0x81ea - int   init_hook()  -> OBSOLETE, do not implement
+    // 0x81ea - int   init_hook()
+    // Obsolete in sfall, but hs_*.int scripts of older mods are written around it.
+    interpreterRegisterOpcode(0x81ea, op_init_hook);
 
     // 0x81e6 - void set_unspent_ap_bonus(int multiplier)
     interpreterRegisterOpcode(0x81E6, op_set_unspent_ap_bonus);

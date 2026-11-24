@@ -1,6 +1,8 @@
 #ifndef PROTO_H
 #define PROTO_H
 
+#include <cstddef>
+
 #include "db.h"
 #include "message.h"
 #include "obj_types.h"
@@ -115,6 +117,7 @@ void objectDataReset(Object* obj);
 int objectDataRead(Object* obj, File* stream);
 int objectDataWrite(Object* obj, File* stream);
 int _proto_update_init(Object* obj);
+void* protoGetDudeProtoMemory(size_t* sizePtr);
 int _proto_dude_update_gender();
 int _proto_dude_init(const char* path);
 int proto_scenery_init(Proto* proto, const ProtoId& protoId);

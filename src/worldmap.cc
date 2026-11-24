@@ -63,8 +63,9 @@ namespace fallout {
 #define ENTRANCE_LIST_CAPACITY (10)
 
 // Up from 6 to handle `Tartar 3rd Floor 2` and `Livos Living Rooms` sfx
-// configuration in Olympus.
-#define MAP_AMBIENT_SOUND_EFFECTS_CAPACITY (7)
+// configuration in Olympus, and Resurrection, which lists up to 8 per map
+// with chances that add up to 100 only when all of them are counted.
+#define MAP_AMBIENT_SOUND_EFFECTS_CAPACITY (16)
 #define MAP_STARTING_POINTS_CAPACITY (15)
 
 #define SUBTILE_GRID_WIDTH (7)

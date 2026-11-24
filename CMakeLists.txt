@@ -312,6 +312,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_kb_helpers.h"
     "src/sfall_lists.cc"
     "src/sfall_lists.h"
+    "src/sfall_memory.cc"
+    "src/sfall_memory.h"
     "src/sfall_metarules.cc"
     "src/sfall_metarules.h"
     "src/sfall_object_name.cc"

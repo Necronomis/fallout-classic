@@ -346,6 +346,17 @@ enum class EncounterHookResult {
 };
 
 bool scriptHooksRegister(Program* program, HookType hookType, int procedureIndex);
+
+// A hook script found by name (scripts\hs_<name>.int) rather than registered
+// by a global script: the way hooks were written before register_hook.
+struct LegacyHookScript {
+    const char* name;
+    HookType hookType;
+};
+
+// The hs_*.int names of the hooks this engine runs. |countPtr| receives the
+// number of entries.
+const LegacyHookScript* scriptHooksLegacyScripts(int* countPtr);
 bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* source, Object* target, int fixedParam, bool after);
 void scriptHooks_ItemDamage(Object* weapon, Object* critter, HitMode hitMode, bool isMeleeWeaponAttack, int* minDamagePtr, int* maxDamagePtr);
 int scriptHooks_AmmoCost(Object* weapon, int rounds, int ammoCost, AmmoCostHookType hookType);

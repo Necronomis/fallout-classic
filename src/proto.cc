@@ -871,6 +871,15 @@ int _proto_update_init(Object* obj)
     return 0;
 }
 
+// The dude's proto as raw memory (0x51C370 pc_proto in the original exe), for
+// scripts that address its fields directly.
+void* protoGetDudeProtoMemory(size_t* sizePtr)
+{
+    static_assert(sizeof(gDudeProto) == 416, "pc_proto layout must match the original");
+    *sizePtr = sizeof(gDudeProto);
+    return &gDudeProto;
+}
+
 // 0x49F984 proto_dude_update_gender
 int _proto_dude_update_gender()
 {
