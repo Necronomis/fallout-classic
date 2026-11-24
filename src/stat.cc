@@ -320,6 +320,13 @@ void statSetNpcMinimum(Stat stat, int minimum)
     }
 }
 
+static Stat statMirroredShadesStat()
+{
+    int stat = STAT_CHARISMA;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_STATS_SECTION, "mirrored_shades_stat", &stat, STAT_CHARISMA);
+    return static_cast<Stat>(stat);
+}
+
 // 0x4AEF48
 int critterGetStat(Object* critter, Stat stat)
 {
@@ -415,26 +422,8 @@ int critterGetStat(Object* critter, Stat stat)
                 }
                 break;
             case STAT_CHARISMA:
-                if (1) {
-                    if (perkGetRank(critter, PERK_GAIN_CHARISMA)) {
-                        value++;
-                    }
-
-                    bool hasMirrorShades = false;
-
-                    Object* item2 = critterGetItem2(critter);
-                    if (ProtoId(item2) == ItemProtoTypeId::MirroredShades) {
-                        hasMirrorShades = true;
-                    }
-
-                    Object* item1 = critterGetItem1(critter);
-                    if (ProtoId(item1) == ItemProtoTypeId::MirroredShades) {
-                        hasMirrorShades = true;
-                    }
-
-                    if (hasMirrorShades) {
-                        value++;
-                    }
+                if (perkGetRank(critter, PERK_GAIN_CHARISMA)) {
+                    value++;
                 }
                 break;
             case STAT_INTELLIGENCE:
@@ -452,6 +441,21 @@ int critterGetStat(Object* critter, Stat stat)
                     value++;
                 }
                 break;
+            default:
+                break;
+            }
+
+            // Mirrored Shades in a hand give +1 Charisma. Nevada's exe swaps
+            // the two blocks of this switch (0x4AF1AA, 0x4AF23A), so there the
+            // item in that proto slot gives +1 Luck instead.
+            if (stat == statMirroredShadesStat()) {
+                if (ProtoId(critterGetItem2(critter)) == ItemProtoTypeId::MirroredShades
+                    || ProtoId(critterGetItem1(critter)) == ItemProtoTypeId::MirroredShades) {
+                    value++;
+                }
+            }
+
+            switch (stat) {
             case STAT_MAXIMUM_HIT_POINTS:
                 if (perkGetRank(critter, PERK_ALCOHOL_RAISED_HIT_POINTS)) {
                     value += 2;
@@ -605,8 +609,13 @@ int critterSetBaseStat(Object* critter, Stat stat, int value)
 
     if (stat >= STAT_FIRST && stat < SAVEABLE_STAT_COUNT) {
         if (stat > STAT_LUCK && stat <= STAT_POISON_RESISTANCE) {
-            // Cannot change base value of derived stats.
-            return -1;
+            // Cannot change base value of derived stats. Nevada's exe takes
+            // this check out (0x4AF547, 0x4AF54C).
+            bool settable = false;
+            configGetBool(&gContentConfig, CONTENT_CONFIG_STATS_SECTION, "derived_base_stats_settable", &settable, false);
+            if (!settable) {
+                return -1;
+            }
         }
 
         if (critter == gDude) {

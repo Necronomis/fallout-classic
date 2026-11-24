@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "content_config.h"
 #include "art.h"
 #include "art_defs.h"
 #include "debug.h"
@@ -303,7 +304,12 @@ static void perksLoadSfallConfig()
     char* perksFile = nullptr;
     configGetString(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_PERKS_FILE_KEY, &perksFile);
     if (perksFile == nullptr || perksFile[0] == '\0') {
-        return;
+        // A game whose exe carries its perk table has no PerksFile; its
+        // table comes with the content config instead.
+        configGetString(&gContentConfig, CONTENT_CONFIG_STATS_SECTION, "perks_file", &perksFile);
+        if (perksFile == nullptr || perksFile[0] == '\0') {
+            return;
+        }
     }
 
     ScopedConfig config { perksFile, false };

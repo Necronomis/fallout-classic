@@ -1078,6 +1078,14 @@ static void endgameEndingFree()
 // 0x440984 endgameDeathEndingInit
 int endgameDeathEndingInit()
 {
+    // Nevada's exe never calls this (0x4425E6), so no enddeath.txt entry
+    // applies there and every death gets the default narration.
+    bool deathEndings = true;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "death_endings", &deathEndings, true);
+    if (!deathEndings) {
+        return 0;
+    }
+
     File* stream;
     char str[256];
     char* ch;

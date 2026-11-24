@@ -488,6 +488,15 @@ int gameTimeEventProcess(Object* obj, void* data)
 // 0x4A3690
 int _scriptsCheckGameEvents(GameMovie* moviePtr, int window)
 {
+    // Fallout 2's timed story events (the Arroyo dreams, the enemy at
+    // Arroyo, the tanker and Enclave endings). Nevada's exe returns at once
+    // here (0x4A3690).
+    bool gameEvents = true;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "game_events", &gameEvents, true);
+    if (!gameEvents) {
+        return 0;
+    }
+
     GameMovie movie = MOVIE_INVALID;
     GameMovieFlags movieFlags = GameMovieFlags::FadeIn | GameMovieFlags::FadeOut | GameMovieFlags::PauseMusic;
     bool endgame = false;

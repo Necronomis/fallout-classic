@@ -9,6 +9,7 @@
 #include "art.h"
 #include "character_editor.h"
 #include "combat.h"
+#include "content_config.h"
 #include "combat_defs.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -1246,7 +1247,12 @@ bool dudeHasState(DudeState state)
     case DUDE_STATE_POISONED:
         return critterGetPoison(gDude) > POISON_INDICATOR_THRESHOLD;
     case DUDE_STATE_RADIATED:
-        return critterGetRadiation(gDude) > RADATION_INDICATOR_THRESHOLD;
+    {
+        // Nevada shows the indicator from 100 rads (its exe patches 0x461594).
+        int threshold = RADATION_INDICATOR_THRESHOLD;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "radiation_indicator_threshold", &threshold, RADATION_INDICATOR_THRESHOLD);
+        return critterGetRadiation(gDude) > threshold;
+    }
     case DUDE_STATE_SNEAKING:
         flags = CRITTER_DUDE_SNEAKING;
         break;

@@ -11,6 +11,7 @@
 #include "art_defs.h"
 #include "color.h"
 #include "combat.h"
+#include "content_config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -1367,7 +1368,10 @@ SkillStealResult skillsPerformStealing(Object* thief, Object* target, Object* it
     }
 
     if ((target->data.critter.combat.results & (DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) != 0) {
-        stealModifier += 20;
+        // Nevada gives 40 (its exe patches 0x4ABC4F).
+        int helplessBonus = 20;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "steal_helpless_bonus", &helplessBonus, 20);
+        stealModifier += helplessBonus;
     }
 
     int stealChance = stealModifier + skillGetValue(thief, SKILL_STEAL);

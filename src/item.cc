@@ -199,6 +199,27 @@ static std::unordered_set<int> disabledAimedShotPids;
 // 0x4770E0
 int itemsInit()
 {
+    // The addiction table: "pid:gvar:effects" for each of its nine rows, in
+    // order. Nevada's exe carries its own (0x5191CC).
+    char* drugs = nullptr;
+    if (configGetString(&gContentConfig, CONTENT_CONFIG_ITEMS_SECTION, "drugs", &drugs) && drugs != nullptr) {
+        const char* cursor = drugs;
+        for (int index = 0; index < ADDICTION_COUNT && *cursor != '\0'; index++) {
+            int pid;
+            int gvar;
+            int effects;
+            if (sscanf(cursor, "%d:%d:%d", &pid, &gvar, &effects) == 3) {
+                gDrugDescriptions[index] = { pid, gvar, effects };
+            }
+
+            cursor = strchr(cursor, ',');
+            if (cursor == nullptr) {
+                break;
+            }
+            cursor++;
+        }
+    }
+
     if (!messageListInit(&gItemsMessageList)) {
         return -1;
     }
