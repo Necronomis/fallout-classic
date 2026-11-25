@@ -2001,6 +2001,10 @@ static int gBurstModCenterMultiplier = 1;
 static int gBurstModCenterDivisor = 3;
 static int gBurstModTargetMultiplier = 1;
 static int gBurstModTargetDivisor = 2;
+// SFALL: set_spray_settings. The values a script gave for the attack being
+// made; they are dropped once the attack is sequenced.
+static bool gBurstModScripted = false;
+static int gBurstModScriptedValues[4];
 static UnarmedHitDescription gUnarmedHitDescriptions[HIT_MODE_COUNT];
 static DamageCalculationType gDamageCalculationType;
 static bool gBonusHthDamageFix;
@@ -3887,6 +3891,7 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
 
     // SFALL
     explosionSettingsReset();
+    gBurstModScripted = false;
 
     _combat_call_display = 1;
     _combat_cleanup_enabled = 1;
@@ -4080,7 +4085,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     int rightRounds;
     if (anim == ANIM_FIRE_BURST) {
         // SFALL: Burst mod.
-        if (gBurstModEnabled) {
+        if (gBurstModEnabled || gBurstModScripted) {
             mainTargetRounds = burstModComputeRounds(ammoQuantity, &centerRounds, &leftRounds, &rightRounds);
         } else {
             centerRounds = ammoQuantity / 3;
@@ -6809,11 +6814,25 @@ static void burstModInit()
     }
 }
 
+void burstModSetScriptedSettings(int centerMultiplier, int centerDivisor, int targetMultiplier, int targetDivisor)
+{
+    gBurstModScriptedValues[0] = centerMultiplier;
+    gBurstModScriptedValues[1] = centerDivisor;
+    gBurstModScriptedValues[2] = targetMultiplier;
+    gBurstModScriptedValues[3] = targetDivisor;
+    gBurstModScripted = true;
+}
+
 static int burstModComputeRounds(int totalRounds, int* centerRoundsPtr, int* leftRoundsPtr, int* rightRoundsPtr)
 {
-    int totalRoundsMultiplied = totalRounds * gBurstModCenterMultiplier;
-    int centerRounds = totalRoundsMultiplied / gBurstModCenterDivisor;
-    if ((totalRoundsMultiplied % gBurstModCenterDivisor) != 0) {
+    int centerMultiplier = gBurstModScripted ? gBurstModScriptedValues[0] : gBurstModCenterMultiplier;
+    int centerDivisor = gBurstModScripted ? gBurstModScriptedValues[1] : gBurstModCenterDivisor;
+    int targetMultiplier = gBurstModScripted ? gBurstModScriptedValues[2] : gBurstModTargetMultiplier;
+    int targetDivisor = gBurstModScripted ? gBurstModScriptedValues[3] : gBurstModTargetDivisor;
+
+    int totalRoundsMultiplied = totalRounds * centerMultiplier;
+    int centerRounds = totalRoundsMultiplied / centerDivisor;
+    if ((totalRoundsMultiplied % centerDivisor) != 0) {
         centerRounds++;
     }
 
@@ -6823,12 +6842,19 @@ static int burstModComputeRounds(int totalRounds, int* centerRoundsPtr, int* lef
     *centerRoundsPtr = centerRounds;
 
     int leftRounds = (totalRounds - centerRounds) / 2;
+    int rightRounds = totalRounds - centerRounds - leftRounds;
+    // sfall hands the odd bullet to either side at random. Kept to scripted
+    // settings so the burst_enabled rule spreads bullets as it always has.
+    if (gBurstModScripted && leftRounds != rightRounds && randomBetween(0, 1) != 0) {
+        leftRounds++;
+        rightRounds--;
+    }
     *leftRoundsPtr = leftRounds;
-    *rightRoundsPtr = totalRounds - centerRounds - leftRounds;
+    *rightRoundsPtr = rightRounds;
 
-    int centerRoundsMultiplied = centerRounds * gBurstModTargetMultiplier;
-    int mainTargetRounds = centerRoundsMultiplied / gBurstModTargetDivisor;
-    if ((centerRoundsMultiplied % gBurstModTargetDivisor) != 0) {
+    int centerRoundsMultiplied = centerRounds * targetMultiplier;
+    int mainTargetRounds = centerRoundsMultiplied / targetDivisor;
+    if ((centerRoundsMultiplied % targetDivisor) != 0) {
         mainTargetRounds++;
     }
 

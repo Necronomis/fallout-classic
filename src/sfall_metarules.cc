@@ -777,7 +777,36 @@ static void mf_display_stats(OpcodeContext& ctx);
 static void mf_draw_image(OpcodeContext& ctx);
 static void mf_draw_image_scaled(OpcodeContext& ctx);
 static void mf_encounter_detection(OpcodeContext& ctx);
-static void mf_get_combat_free_move(OpcodeContext& ctx);
+static void mf_set_spray_settings(OpcodeContext& ctx)
+{
+    int centerMult = ctx.arg(0).asInt();
+    int centerDiv = ctx.arg(1).asInt();
+    int targetMult = ctx.arg(2).asInt();
+    int targetDiv = ctx.arg(3).asInt();
+
+    if (centerDiv < 1) {
+        centerDiv = 1;
+    }
+    if (centerMult < 1) {
+        centerMult = 1;
+    } else if (centerMult > centerDiv) {
+        centerMult = centerDiv;
+        ctx.printError("%s() - Warning: centerMult value is capped at centerDiv.", ctx.name());
+    }
+    if (targetDiv < 1) {
+        targetDiv = 1;
+    }
+    if (targetMult < 1) {
+        targetMult = 1;
+    } else if (targetMult > targetDiv) {
+        targetMult = targetDiv;
+        ctx.printError("%s() - Warning: targetMult value is capped at targetDiv.", ctx.name());
+    }
+
+    burstModSetScriptedSettings(centerMult, centerDiv, targetMult, targetDiv);
+}
+
+void mf_get_combat_free_move(OpcodeContext& ctx);
 static void mf_get_cursor_mode(OpcodeContext& ctx);
 static void mf_get_flags(OpcodeContext& ctx);
 static void mf_get_inven_ap_cost(OpcodeContext& ctx);
@@ -852,6 +881,7 @@ static void mf_set_rest_mode(OpcodeContext& ctx);
 static void mf_set_rest_heal_time(OpcodeContext& ctx);
 static void mf_set_rest_option(OpcodeContext& ctx);
 static void mf_set_scr_name(OpcodeContext& ctx);
+static void mf_set_spray_settings(OpcodeContext& ctx);
 static void mf_set_terrain_name(OpcodeContext& ctx);
 static void mf_set_town_title(OpcodeContext& ctx);
 static void mf_set_window_flag(OpcodeContext& ctx);
@@ -971,6 +1001,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_scr_name", mf_set_scr_name, 0, 1, -1, { ARG_STRING } },
     // {"set_selectable_perk_npc",   mf_set_selectable_perk_npc,   5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
     { "set_terrain_name", mf_set_terrain_name, 3, 3, -1, { ARG_INT, ARG_INT, ARG_STRING } },
+    { "set_spray_settings", mf_set_spray_settings, 4, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "set_town_title", mf_set_town_title, 2, 2, -1, { ARG_INT, ARG_STRING } },
     { "set_unique_id", mf_set_unique_id, 1, 2, -1, { ARG_OBJECT, ARG_INT } },
     // {"set_unjam_locks_time",      mf_set_unjam_locks_time,      1, 1, -1, {ARG_INT}},
