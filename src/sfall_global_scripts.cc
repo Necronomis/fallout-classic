@@ -15,6 +15,7 @@
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_config.h"
+#include "sfall_metarules.h"
 #include "sfall_script_hooks.h"
 
 namespace fallout {
@@ -218,6 +219,7 @@ void sfall_gl_scr_exec_start_proc()
 void sfall_gl_scr_remove_all()
 {
     tickersRemove(sfall_gl_scr_process_input);
+    sfallInterfaceRegionsReset();
 
     for (auto& scr : state->globalScripts) {
         scriptDetachedContextUnregister(scr.program);
@@ -356,6 +358,7 @@ void sfall_gl_scr_process_main()
 void sfall_gl_scr_process_input()
 {
     sfall_gl_scr_process_simple(1, 1);
+    sfallInterfaceRegionsUpdate();
 }
 
 void sfall_gl_scr_process_worldmap()

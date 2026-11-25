@@ -5,6 +5,7 @@
 #include <memory>
 #include <string.h>
 #include <string>
+#include <vector>
 
 #include "art.h"
 #include "automap.h"
@@ -15,6 +16,7 @@
 #include "config.h" // For Config, configInit, configFree
 #include "dbox.h"
 #include "debug.h"
+#include "draw.h"
 #include "game.h"
 #include "game_dialog.h"
 #include "game_mouse.h"
@@ -25,12 +27,14 @@
 #include "mainmenu.h"
 #include "memory.h"
 #include "message.h"
+#include "mouse.h"
 #include "object.h"
 #include "opcode_context.h"
 #include "options.h"
 #include "party_member.h"
 #include "pipboy.h"
 #include "platform_compat.h"
+#include "proto.h"
 #include "proto_instance.h"
 #include "reaction.h"
 #include "scripts.h"
@@ -779,6 +783,16 @@ static void mf_draw_image_scaled(OpcodeContext& ctx);
 static void mf_encounter_detection(OpcodeContext& ctx);
 static void mf_get_combat_free_move(OpcodeContext& ctx);
 static void mf_get_cursor_mode(OpcodeContext& ctx);
+static void mf_draw_line(OpcodeContext& ctx);
+static void mf_get_attack_damage(OpcodeContext& ctx);
+static void mf_get_attack_range(OpcodeContext& ctx);
+static void mf_get_cursor_type(OpcodeContext& ctx);
+static void mf_get_hit_chance_max(OpcodeContext& ctx);
+static void mf_get_sfall_return(OpcodeContext& ctx);
+static void mf_get_weapon_damage(OpcodeContext& ctx);
+static void mf_get_weapon_radius(OpcodeContext& ctx);
+static void mf_get_weapon_range(OpcodeContext& ctx);
+static void mf_get_weapon_type(OpcodeContext& ctx);
 static void mf_get_flags(OpcodeContext& ctx);
 static void mf_get_inven_ap_cost(OpcodeContext& ctx);
 static void mf_get_object_ai_data(OpcodeContext& ctx);
@@ -805,6 +819,9 @@ static void mf_message_box(OpcodeContext& ctx);
 static void mf_add_extra_msg_file(OpcodeContext& ctx);
 static void mf_add_g_timer_event(OpcodeContext& ctx);
 static void mf_add_iface_tag(OpcodeContext& ctx);
+static void mf_add_region(OpcodeContext& ctx);
+static void mf_delete_region(OpcodeContext& ctx);
+static void mf_set_region_proc(OpcodeContext& ctx);
 static void mf_art_frame_data(OpcodeContext& ctx);
 static void mf_art_cache_flush(OpcodeContext& ctx);
 static void mf_metarule_exist(OpcodeContext& ctx);
@@ -858,6 +875,7 @@ const MetaruleInfo kMetarules[] = {
     { "add_extra_msg_file", mf_add_extra_msg_file, 1, 2, -1, { ARG_STRING, ARG_INT } },
     { "add_g_timer_event", mf_add_g_timer_event, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "add_iface_tag", mf_add_iface_tag, 0, 0 },
+    { "add_region", mf_add_region, 6, 6, -1, { ARG_INT, ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     // {"add_trait",                 mf_add_trait,                 1, 1, -1, {ARG_INT}},
     { "art_cache_clear", mf_art_cache_flush, 0, 0 },
     { "art_frame_data", mf_art_frame_data, 1, 3, 0, { ARG_INTSTR, ARG_INT, ARG_INT } },
@@ -866,19 +884,25 @@ const MetaruleInfo kMetarules[] = {
     { "combat_data", mf_combat_data, 0, 0 },
     { "create_win", mf_create_win, 5, 6, -1, { ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "critter_inven_obj2", mf_critter_inven_obj2, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
+    { "delete_region", mf_delete_region, 2, 2, -1, { ARG_INT, ARG_STRING } },
     { "dialog_message", mf_dialog_message, 1, 1, -1, { ARG_STRING } },
     { "dialog_obj", mf_dialog_obj, 0, 0 },
     { "display_stats", mf_display_stats, 0, 0 }, // refresh
     { "draw_image", mf_draw_image, 1, 5, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "draw_image_scaled", mf_draw_image_scaled, 1, 6, -1, { ARG_INTSTR, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
+    { "draw_line", mf_draw_line, 6, 6, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "encounter_detection", mf_encounter_detection, 1, 1, -1, { ARG_INT } },
     // {"exec_map_update_scripts",   mf_exec_map_update_scripts,   0, 0},
     { "floor2", mf_floor2, 1, 1, 0, { ARG_NUMBER } },
     // {"get_can_rest_on_map",       mf_get_rest_on_map,           2, 2, -1, {ARG_INT, ARG_INT}},
+    { "get_attack_damage", mf_get_attack_damage, 2, 3, 0, { ARG_OBJECT, ARG_INT, ARG_INT } },
+    { "get_attack_range", mf_get_attack_range, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
     { "get_combat_free_move", mf_get_combat_free_move, 0, 0 },
     // {"get_current_inven_size",    mf_get_current_inven_size,    1, 1,  0, {ARG_OBJECT}},
     { "get_cursor_mode", mf_get_cursor_mode, 0, 0 },
+    { "get_cursor_type", mf_get_cursor_type, 0, 0 },
     { "get_flags", mf_get_flags, 1, 1, 0, { ARG_OBJECT } },
+    { "get_hit_chance_max", mf_get_hit_chance_max, 0, 2, -1, { ARG_INT, ARG_ANY } },
     { "get_ini_config", mf_get_ini_config, 2, 2, 0, { ARG_STRING, ARG_INT } },
     { "get_ini_section", mf_get_ini_section, 2, 2, -1, { ARG_STRING, ARG_STRING } },
     { "get_ini_sections", mf_get_ini_sections, 1, 1, -1, { ARG_STRING } },
@@ -890,11 +914,16 @@ const MetaruleInfo kMetarules[] = {
     { "get_object_data", mf_get_object_data, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
     { "get_outline", mf_get_outline, 1, 1, 0, { ARG_OBJECT } },
     { "get_sfall_arg_at", mf_get_sfall_arg_at, 1, 1, 0, { ARG_INT } },
+    { "get_sfall_return", mf_get_sfall_return, 0, 1, 0, { ARG_INT } },
     { "get_stat_max", mf_get_stat_max, 1, 2, 0, { ARG_INT, ARG_INT } },
     { "get_stat_min", mf_get_stat_min, 1, 2, 0, { ARG_INT, ARG_INT } },
     // {"get_string_pointer",        mf_get_string_pointer,        1, 1,  0, {ARG_STRING}}, // note: deprecated; do not implement
     { "get_terrain_name", mf_get_terrain_name, 0, 2, -1, { ARG_INT, ARG_INT } },
     { "get_text_width", mf_get_text_width, 1, 1, 0, { ARG_STRING } },
+    { "get_weapon_damage", mf_get_weapon_damage, 3, 4, 0, { ARG_OBJECT, ARG_INT, ARG_OBJECT, ARG_INT } },
+    { "get_weapon_radius", mf_get_weapon_radius, 2, 2, 0, { ARG_OBJECT, ARG_INT } },
+    { "get_weapon_range", mf_get_weapon_range, 2, 3, 0, { ARG_OBJECT, ARG_INT, ARG_ANY } },
+    { "get_weapon_type", mf_get_weapon_type, 2, 2, 0, { ARG_ANY, ARG_INT } },
     { "get_window_attribute", mf_get_window_attribute, 1, 2, -1, { ARG_INT, ARG_INT } },
     // {"has_fake_perk_npc",         mf_has_fake_perk_npc,         2, 2,  0, {ARG_OBJECT, ARG_STRING}},
     // {"has_fake_trait_npc",        mf_has_fake_trait_npc,        2, 2,  0, {ARG_OBJECT, ARG_STRING}},
@@ -945,6 +974,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_outline", mf_set_outline, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
     { "set_party_member_cc_msg_ids", mf_set_party_member_cc_msg_ids, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     // {"set_quest_failure_value",   mf_set_quest_failure_value,   2, 2, -1, {ARG_INT, ARG_INT}},
+    { "set_region_proc", mf_set_region_proc, 4, 8, -1, { ARG_INT, ARG_STRING, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "set_rest_heal_time", mf_set_rest_heal_time, 1, 1, -1, { ARG_INT } },
     { "set_worldmap_heal_time", mf_set_worldmap_heal_time, 1, 1, -1, { ARG_INT } },
     { "set_rest_mode", mf_set_rest_mode, 1, 1, -1, { ARG_INT } },
@@ -1112,6 +1142,152 @@ void mf_add_iface_tag(OpcodeContext& ctx)
         ctx.printError("%s() - cannot add new tag as the maximum limit has been reached.", ctx.name());
     }
     ctx.setReturn(result);
+}
+
+// sfall 5's regions on the game's own windows: add_region, set_region_proc
+// and delete_region. They are not in sfall 4's documentation. The arguments
+// are those of the handlers in ddraw.dll 5.1.6.1 (0x10130D10, 0x10130D80,
+// 0x10130E00); the order of the procedures (mouse enters, leaves, left button
+// pressed, released, right button pressed, released) is the order the engine
+// gives addRegionProc and addRegionRightProc, of which sfall-mods uses the
+// first two.
+namespace {
+
+    enum InterfaceRegionProc {
+        INTERFACE_REGION_PROC_ENTER,
+        INTERFACE_REGION_PROC_LEAVE,
+        INTERFACE_REGION_PROC_PRESS,
+        INTERFACE_REGION_PROC_RELEASE,
+        INTERFACE_REGION_PROC_RIGHT_PRESS,
+        INTERFACE_REGION_PROC_RIGHT_RELEASE,
+        INTERFACE_REGION_PROC_COUNT,
+    };
+
+    struct InterfaceRegion {
+        int windowType;
+        std::string name;
+        Rect rect;
+        Program* program = nullptr;
+        int procs[INTERFACE_REGION_PROC_COUNT] = {};
+        bool mouseInside = false;
+    };
+
+    std::vector<InterfaceRegion> gInterfaceRegions;
+
+    std::vector<InterfaceRegion>::iterator interfaceRegionFind(int windowType, const char* name)
+    {
+        return std::find_if(gInterfaceRegions.begin(), gInterfaceRegions.end(), [&](const InterfaceRegion& region) {
+            return region.windowType == windowType && compat_stricmp(region.name.c_str(), name) == 0;
+        });
+    }
+
+    void interfaceRegionRun(const InterfaceRegion& region, InterfaceRegionProc proc)
+    {
+        if (region.program != nullptr && region.procs[proc] != 0) {
+            programExecuteProcedure(region.program, region.procs[proc]);
+        }
+    }
+
+}
+
+void sfallInterfaceRegionsReset()
+{
+    gInterfaceRegions.clear();
+}
+
+void sfallInterfaceRegionsUpdate()
+{
+    if (gInterfaceRegions.empty()) {
+        return;
+    }
+
+    int mouseX;
+    int mouseY;
+    mouseGetPosition(&mouseX, &mouseY);
+    int windowAtMouse = windowGetAtPoint(mouseX, mouseY);
+    MouseButtonEvent mouseEvent = mouseGetEvent();
+
+    // A procedure may add or delete regions, so the list is walked by index.
+    for (size_t index = 0; index < gInterfaceRegions.size(); index++) {
+        bool inside = false;
+        int window = -1;
+        Rect windowRect;
+        if (getInterfaceWindowByType(gInterfaceRegions[index].windowType, window) == InterfaceWindowLookupResult::Found
+            && window == windowAtMouse
+            && windowGetRect(window, &windowRect) != -1) {
+            const Rect& rect = gInterfaceRegions[index].rect;
+            int x = mouseX - windowRect.left;
+            int y = mouseY - windowRect.top;
+            inside = x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+        }
+
+        if (inside != gInterfaceRegions[index].mouseInside) {
+            gInterfaceRegions[index].mouseInside = inside;
+            InterfaceRegion region = gInterfaceRegions[index];
+            interfaceRegionRun(region, inside ? INTERFACE_REGION_PROC_ENTER : INTERFACE_REGION_PROC_LEAVE);
+        } else if (inside) {
+            InterfaceRegion region = gInterfaceRegions[index];
+            if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+                interfaceRegionRun(region, INTERFACE_REGION_PROC_PRESS);
+            } else if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+                interfaceRegionRun(region, INTERFACE_REGION_PROC_RELEASE);
+            } else if ((mouseEvent & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+                interfaceRegionRun(region, INTERFACE_REGION_PROC_RIGHT_PRESS);
+            } else if ((mouseEvent & MouseButtonEvent::RightButtonUp) != MouseButtonEvent::None) {
+                interfaceRegionRun(region, INTERFACE_REGION_PROC_RIGHT_RELEASE);
+            }
+        }
+    }
+}
+
+void mf_add_region(OpcodeContext& ctx)
+{
+    int windowType = ctx.arg(0).asInt();
+    const char* name = ctx.stringArg(1);
+    int window = -1;
+    if (getInterfaceWindowByType(windowType, window) != InterfaceWindowLookupResult::Found || name[0] == '\0') {
+        ctx.printError("%s() - the game interface window is not created or invalid window type number.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
+
+    auto it = interfaceRegionFind(windowType, name);
+    if (it == gInterfaceRegions.end()) {
+        gInterfaceRegions.emplace_back();
+        it = gInterfaceRegions.end() - 1;
+        it->windowType = windowType;
+        it->name = name;
+    }
+
+    int x = ctx.arg(2).asInt();
+    int y = ctx.arg(3).asInt();
+    it->rect = { x, y, x + ctx.arg(4).asInt() - 1, y + ctx.arg(5).asInt() - 1 };
+    ctx.setReturn(0);
+}
+
+void mf_set_region_proc(OpcodeContext& ctx)
+{
+    auto it = interfaceRegionFind(ctx.arg(0).asInt(), ctx.stringArg(1));
+    if (it == gInterfaceRegions.end()) {
+        ctx.printError("%s() - there is no region '%s'.", ctx.name(), ctx.stringArg(1));
+        ctx.setReturn(-1);
+        return;
+    }
+
+    it->program = ctx.program();
+    for (int proc = 0; proc < INTERFACE_REGION_PROC_COUNT; proc++) {
+        it->procs[proc] = ctx.numArgs() > 2 + proc ? ctx.arg(2 + proc).asInt() : 0;
+    }
+    ctx.setReturn(0);
+}
+
+void mf_delete_region(OpcodeContext& ctx)
+{
+    auto it = interfaceRegionFind(ctx.arg(0).asInt(), ctx.stringArg(1));
+    if (it != gInterfaceRegions.end()) {
+        gInterfaceRegions.erase(it);
+    }
+    ctx.setReturn(0);
 }
 
 void mf_attack_is_aimed(OpcodeContext& ctx)
@@ -1284,6 +1460,147 @@ void mf_get_sfall_arg_at(OpcodeContext& ctx)
         }
     }
     ctx.setReturn(result);
+}
+
+// sfall 5: the number of values the hook scripts run so far have returned, or
+// with an index, that value. Not in sfall 4's documentation; taken from the
+// handler in ddraw.dll 5.1.6.1 (0x1012E250).
+void mf_get_sfall_return(OpcodeContext& ctx)
+{
+    ProgramValue result(0);
+    const auto hookCall = hookOpcodeGetCurrentCall(ctx.name());
+    if (hookCall != nullptr) {
+        if (ctx.numArgs() == 0) {
+            result = ProgramValue(hookCall->numReturnValues());
+        } else {
+            const int index = ctx.arg(0).asInt();
+            if (index >= 0 && index < hookCall->numReturnValues()) {
+                result = hookCall->getReturnValueAt(index).toProgramValue(ctx.program());
+            } else if (hookCall->numReturnValues() > 0) {
+                ctx.printError("%s: index %d out of range [0, %d]", ctx.name(), index, hookCall->numReturnValues() - 1);
+            }
+        }
+    }
+    ctx.setReturn(result);
+}
+
+// sfall 5 (ddraw.dll 5.1.6.1, 0x1012F770): gmouse_current_cursor.
+void mf_get_cursor_type(OpcodeContext& ctx)
+{
+    ctx.setReturn(static_cast<int>(gameMouseGetCursor()));
+}
+
+// sfall 5 (0x10135890): the highest chance to hit, or a chance cut to it. The
+// fork has no set_hit_chance_max, so the limit is the engine's 95.
+void mf_get_hit_chance_max(OpcodeContext& ctx)
+{
+    constexpr int kHitChanceMax = 95;
+    ctx.setReturn(ctx.numArgs() > 0 ? std::min(ctx.arg(0).asInt(), kHitChanceMax) : kHitChanceMax);
+}
+
+// The sfall 5 weapon functions below take a hit mode as get_attack_type gives
+// it. They are not in sfall 4's documentation; each follows its handler in
+// ddraw.dll 5.1.6.1, which wraps the engine function named.
+
+// item_w_subtype (0x10133F30): 0 for something that is not an item, 1 without
+// an item.
+void mf_get_weapon_type(OpcodeContext& ctx)
+{
+    Object* item = ctx.arg(0).asObject();
+    if (item == nullptr) {
+        ctx.setReturn(ATTACK_TYPE_UNARMED);
+    } else if (ProtoId(item).objectType() != OBJ_TYPE_ITEM) {
+        ctx.setReturn(0);
+    } else {
+        ctx.setReturn(weaponGetAttackTypeForHitMode(item, static_cast<HitMode>(ctx.arg(1).asInt())));
+    }
+}
+
+// item_w_area_damage (0x10133FB0).
+void mf_get_weapon_radius(OpcodeContext& ctx)
+{
+    ctx.setReturn(weaponGetDamageRadius(ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt())));
+}
+
+// The range of the weapon's attack; with a critter, a thrown weapon's range is
+// held to what that critter can throw (0x10133FE0).
+void mf_get_weapon_range(OpcodeContext& ctx)
+{
+    Object* weapon = ctx.arg(0).asObject();
+    Object* critter = ctx.numArgs() > 2 ? ctx.arg(2).asObject() : nullptr;
+    HitMode hitMode = static_cast<HitMode>(ctx.arg(1).asInt());
+    bool primary = hitMode == HIT_MODE_LEFT_WEAPON_PRIMARY || hitMode == HIT_MODE_RIGHT_WEAPON_PRIMARY;
+
+    Proto* proto;
+    if (protoGetProto(weapon, &proto) == -1) {
+        ctx.setReturn(0);
+        return;
+    }
+
+    int range = primary ? proto->item.data.weapon.maxRange1 : proto->item.data.weapon.maxRange2;
+    if (critter != nullptr && weaponGetAttackTypeForHitMode(weapon, hitMode) == ATTACK_TYPE_THROW) {
+        range = weaponGetThrowRange(critter, range);
+    }
+    ctx.setReturn(range);
+}
+
+// item_w_range (0x10133EA0).
+void mf_get_attack_range(OpcodeContext& ctx)
+{
+    ctx.setReturn(weaponGetRange(ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt())));
+}
+
+// The least (last argument not 0) or the most damage of the weapon's attack
+// in the critter's hands (0x10133ED0).
+void mf_get_weapon_damage(OpcodeContext& ctx)
+{
+    int minDamage;
+    int maxDamage;
+    weaponGetDamageRange(ctx.arg(2).asObject(), ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt()), &minDamage, &maxDamage);
+    ctx.setReturn(ctx.numArgs() > 3 && ctx.arg(3).asInt() != 0 ? minDamage : maxDamage);
+}
+
+// The same for the attack the critter makes in that hit mode (0x10133E50).
+void mf_get_attack_damage(OpcodeContext& ctx)
+{
+    Object* critter = ctx.arg(0).asObject();
+    HitMode hitMode = static_cast<HitMode>(ctx.arg(1).asInt());
+
+    int minDamage;
+    int maxDamage;
+    weaponGetDamageRange(critter, critterGetWeaponForHitMode(critter, hitMode), hitMode, &minDamage, &maxDamage);
+    ctx.setReturn(ctx.numArgs() > 2 && ctx.arg(2).asInt() != 0 ? minDamage : maxDamage);
+}
+
+// sfall 5 (0x1012FDF0): a line in the script's selected window (-1) or in a
+// game interface window, held inside the window.
+void mf_draw_line(OpcodeContext& ctx)
+{
+    int window = -1;
+    if (ctx.arg(0).asInt() == -1) {
+        window = scriptWindowGetWindow(ctx.program()->windowId);
+    } else if (getInterfaceWindowByType(ctx.arg(0).asInt(), window) != InterfaceWindowLookupResult::Found) {
+        window = -1;
+    }
+
+    unsigned char* buffer = window != -1 ? windowGetBuffer(window) : nullptr;
+    if (buffer == nullptr) {
+        ctx.printError("%s() - the window is not created or invalid window type number.", ctx.name());
+        ctx.setReturn(-1);
+        return;
+    }
+
+    int maxX = windowGetWidth(window) - 1;
+    int maxY = windowGetHeight(window) - 1;
+    int x1 = std::clamp(ctx.arg(1).asInt(), 0, maxX);
+    int y1 = std::clamp(ctx.arg(2).asInt(), 0, maxY);
+    int x2 = std::clamp(ctx.arg(3).asInt(), 0, maxX);
+    int y2 = std::clamp(ctx.arg(4).asInt(), 0, maxY);
+    bufferDrawLine(buffer, windowGetWidth(window), x1, y1, x2, y2, static_cast<Color>(ctx.arg(5).asInt()));
+
+    Rect rect = { std::min(x1, x2), std::min(y1, y2), std::max(x1, x2), std::max(y1, y2) };
+    windowRefreshRect(window, &rect);
+    ctx.setReturn(0);
 }
 
 void mf_get_stat_max(OpcodeContext& ctx)

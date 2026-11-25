@@ -1358,14 +1358,22 @@ int weaponGetDamage(Object* critter, HitMode hitMode)
         return 0;
     }
 
+    int minDamage;
+    int maxDamage;
+
+    // NOTE: Uninline.
+    weaponGetDamageRange(critter, critterGetWeaponForHitMode(critter, hitMode), hitMode, &minDamage, &maxDamage);
+    return randomBetween(minDamage, maxDamage);
+}
+
+// The least and the most the attack can roll, before the target's armor.
+void weaponGetDamageRange(Object* critter, Object* weapon, HitMode hitMode, int* minDamagePtr, int* maxDamagePtr)
+{
     int minDamage = 0;
     int maxDamage = 0;
     int meleeDamage = 0;
     int bonusDamage = 0;
     bool isMeleeWeaponAttack = false;
-
-    // NOTE: Uninline.
-    Object* weapon = critterGetWeaponForHitMode(critter, hitMode);
 
     if (weapon != nullptr) {
         // NOTE: Uninline.
@@ -1404,7 +1412,9 @@ int weaponGetDamage(Object* critter, HitMode hitMode)
     maxDamage += bonusDamage + meleeDamage;
 
     scriptHooks_ItemDamage(weapon, critter, hitMode, isMeleeWeaponAttack, &minDamage, &maxDamage);
-    return randomBetween(minDamage, maxDamage);
+
+    *minDamagePtr = minDamage;
+    *maxDamagePtr = maxDamage;
 }
 
 // 0x478570
@@ -1729,11 +1739,34 @@ int weaponReload(Object* weapon, Object* ammo)
     return left;
 }
 
+// How far the critter throws a weapon whose own range is given.
+int weaponGetThrowRange(Object* critter, int range)
+{
+    int effectiveStrength = critterGetStat(critter, STAT_STRENGTH);
+
+    // SFALL: apply_heaveho_fix, for anyone who has the perk.
+    if (perkHasHeaveHoTweak()) {
+        return std::min(3 * effectiveStrength, range) + 6 * perkGetRank(critter, PERK_HEAVE_HO);
+    }
+
+    if (critter == gDude || objectIsPartyMember(critter)) {
+        // SFALL: Fix for Heave Ho! increasing effective strength above
+        // 10.
+        if (effectiveStrength < PRIMARY_STAT_MAX) {
+            effectiveStrength += 2 * perkGetRank(critter, PERK_HEAVE_HO);
+            if (effectiveStrength > PRIMARY_STAT_MAX) {
+                effectiveStrength = PRIMARY_STAT_MAX;
+            }
+        }
+    }
+
+    return std::min(range, 3 * effectiveStrength);
+}
+
 // 0x478A1C
 int weaponGetRange(Object* critter, HitMode hitMode)
 {
     int range;
-    int effectiveStrength;
 
     // NOTE: Uninline.
     Object* weapon = critterGetWeaponForHitMode(critter, hitMode);
@@ -1748,28 +1781,7 @@ int weaponGetRange(Object* critter, HitMode hitMode)
         }
 
         if (weaponGetAttackTypeForHitMode(weapon, hitMode) == ATTACK_TYPE_THROW) {
-            effectiveStrength = critterGetStat(critter, STAT_STRENGTH);
-
-            // SFALL: apply_heaveho_fix, for anyone who has the perk.
-            if (perkHasHeaveHoTweak()) {
-                return std::min(3 * effectiveStrength, range) + 6 * perkGetRank(critter, PERK_HEAVE_HO);
-            }
-
-            if (critter == gDude || objectIsPartyMember(critter)) {
-                // SFALL: Fix for Heave Ho! increasing effective strength above
-                // 10.
-                if (effectiveStrength < PRIMARY_STAT_MAX) {
-                    effectiveStrength += 2 * perkGetRank(critter, PERK_HEAVE_HO);
-                    if (effectiveStrength > PRIMARY_STAT_MAX) {
-                        effectiveStrength = PRIMARY_STAT_MAX;
-                    }
-                }
-            }
-
-            int maxRange = 3 * effectiveStrength;
-            if (range >= maxRange) {
-                range = maxRange;
-            }
+            range = weaponGetThrowRange(critter, range);
         }
 
         return range;
