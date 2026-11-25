@@ -1078,7 +1078,12 @@ int _gdialogInitFromScript(const HeadFrmId& headFrmId, HeadFidget reaction)
     _gdialog_state = GAME_DIALOG_ACTIVE;
     _gmouse_disable_scrolling();
 
-    if (!headFrmId.valid()) {
+    // SFALL: EnableMusicInDialogue (0x44525B). The music plays on under a
+    // talking head too, at half volume as in any other dialog.
+    bool musicInDialogue = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_SOUND_SECTION, "music_in_dialogue", &musicInDialogue, false);
+
+    if (!headFrmId.valid() || musicInDialogue) {
         // SFALL: Fix the music volume when entering the dialog.
         gameDialogOldMusicVolume = _gsound_background_volume_get_set(gMusicVolume / 2);
     } else {
