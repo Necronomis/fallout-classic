@@ -862,6 +862,14 @@ static int wmTownMapCurArea = -1;
 // 0x51DEA0 wmLastRndTime
 static unsigned int wmLastRndTime = 0;
 
+// SFALL: WorldMapTimeMod. Percent of the game time travel takes.
+static int worldmapTimeMod = 100;
+
+// SFALL: WorldMapEncounterFix with WorldMapEncounterRate. Above 0, a random
+// encounter is tried every that many steps of travel, not every second and a
+// half of real time; wmLastRndTime then counts the steps.
+static int worldmapEncounterRate = 0;
+
 // 0x51DEA4 wmRndIndex
 static int wmRndIndex = 0;
 
@@ -1501,6 +1509,8 @@ int wmWorldMap_init()
     // SFALL
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", &townMapHotkeysFix, true);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", &worldmapTravelDelay, 0);
+    configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "time_mod", &worldmapTimeMod, 100);
+    configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", &worldmapEncounterRate, 0);
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", &worldmapDisableSpecialAreas, false);
 
     // "length:spacing" pairs, each 1 to 10, one per terrain type.
@@ -3556,6 +3566,11 @@ static int wmWorldMapFunc(int a1)
         MouseButtonEvent mouseEvent = mouseGetEvent();
 
         if (wmGenData.isWalking && wmTravelTickDue(now)) {
+            // SFALL: wmWorldMapFunc_hook (0x4BFEE0).
+            if (worldmapEncounterRate > 0) {
+                wmLastRndTime++;
+            }
+
             wmPartyWalkingStep();
 
             if (wmGenData.isInCar) {
@@ -3891,12 +3906,21 @@ static int wmRndEncounterOccurred(Map* mapToLoadPtr)
     assert(mapToLoadPtr != nullptr);
     *mapToLoadPtr = MAP_INVALID;
 
-    unsigned int now = getTicks();
-    if (getTicksBetween(now, wmLastRndTime) < 1500) {
-        return 0;
-    }
+    if (worldmapEncounterRate > 0) {
+        // SFALL: wmRndEncounterOccurred_hack (0x4C0667).
+        if (wmLastRndTime < static_cast<unsigned int>(worldmapEncounterRate)) {
+            return 0;
+        }
 
-    wmLastRndTime = now;
+        wmLastRndTime = 0;
+    } else {
+        unsigned int now = getTicks();
+        if (getTicksBetween(now, wmLastRndTime) < 1500) {
+            return 0;
+        }
+
+        wmLastRndTime = now;
+    }
 
     if (abs(wmGenData.oldWorldPosX - wmGenData.worldPosX) < 3) {
         return 0;
@@ -4801,7 +4825,7 @@ static bool wmGameTimeIncrement(int ticksToAdd)
 
     // SFALL: Fix Pathfinder perk.
     int pathfinderRank = perkGetRank(gDude, PERK_PATHFINDER);
-    double newTicks = static_cast<double>(ticksToAdd) * (1.0 - static_cast<double>(pathfinderRank) * 0.25) * gScriptWorldMapMulti + gameTimeIncRemainder;
+    double newTicks = static_cast<double>(ticksToAdd) * (1.0 - static_cast<double>(pathfinderRank) * 0.25) * gScriptWorldMapMulti * (worldmapTimeMod / 100.0) + gameTimeIncRemainder;
     gameTimeIncRemainder = modf(newTicks, &newTicks);
     ticksToAdd = static_cast<int>(newTicks);
 
@@ -5138,7 +5162,7 @@ static void wmInterfaceExpandInit()
 // 0x4C2324 wmInterfaceInit
 static int wmInterfaceInit()
 {
-    wmLastRndTime = getTicks();
+    wmLastRndTime = worldmapEncounterRate > 0 ? 0 : getTicks();
 
     // SFALL: Fix default worldmap font.
     // CE: This setting affects only city names. In Sfall it's configurable via
