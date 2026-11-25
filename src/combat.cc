@@ -2359,16 +2359,31 @@ static Object* combatShootAndFriendlyInLineOfFire(Object* object, int targetTile
     return object;
 }
 
+// sfall's CheckBurstFriendlyFire, set by the content ([combat_ai]
+// check_burst_friendly_fire): -1 - Fallout 2, 0 - the line of fire check
+// with an Intelligence roll, 1 - the line of fire check always, 2 - no line
+// of fire check, but the spray is tried many times, 3 - both 1 and 2.
+static int combatBurstFriendlyFireMode()
+{
+    int mode = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_AI_SECTION, "check_burst_friendly_fire", &mode, 0);
+    return mode;
+}
+
 // SFALL: Fix to reduce friendly fire in burst attacks: a critter of the
 // attacker's team in the straight line of fire stops the burst if the
-// attacker notices it (Intelligence against 1d10).
-static bool combatRollFriendlyFire(Object* attacker, Object* defender)
+// attacker notices it (Intelligence against 1d10; always in modes 1 and 3).
+static bool combatRollFriendlyFire(Object* attacker, Object* defender, int mode)
 {
     Object* obstacle = nullptr;
     _make_straight_path_func(attacker, attacker->tile, defender->tile, nullptr, &obstacle, 32, _obj_shoot_blocking_at);
     obstacle = combatShootAndFriendlyInLineOfFire(obstacle, defender->tile, attacker->data.critter.combat.team);
     if (obstacle == nullptr || ProtoId(obstacle).objectType() != OBJ_TYPE_CRITTER) {
         return false;
+    }
+
+    if (mode >= 1) {
+        return true;
     }
 
     int roll = randomBetween(1, 10);
@@ -2446,8 +2461,11 @@ static bool _combat_safety_invalidate_weapon_func(Object* attacker, Object* weap
         return false;
     }
 
-    // SFALL: Fix to reduce friendly fire in burst attacks.
-    if (combatRollFriendlyFire(attacker, defender)) {
+    // SFALL: Fix to reduce friendly fire in burst attacks. Mode 2 has no
+    // line of fire check: sfall-E puts its own hook over this one (0x421666).
+    int friendlyFireMode = combatBurstFriendlyFireMode();
+    if ((friendlyFireMode == 0 || friendlyFireMode == 1 || friendlyFireMode == 3)
+        && combatRollFriendlyFire(attacker, defender, friendlyFireMode)) {
         debugPrint("Friendly was in the way!");
         return true;
     }
@@ -2456,30 +2474,43 @@ static bool _combat_safety_invalidate_weapon_func(Object* attacker, Object* weap
     attackInit(&attack, attacker, defender, hitMode, HIT_LOCATION_TORSO);
 
     int accuracy = attackDetermineToHit(attacker, attacker->tile, defender, HIT_LOCATION_TORSO, hitMode, true);
-    int roundsHitMainTarget;
-    int roundsFired;
-    _compute_spray(&attack, accuracy, &roundsHitMainTarget, &roundsFired, anim);
 
-    if (attackerFriend != nullptr) {
-        for (int index = 0; index < attack.extrasLength; index++) {
-            if (attack.extras[index] == attackerFriend) {
-                debugPrint("Friendly was in the way!");
-                return true;
-            }
-        }
+    // sfall-E, modes 2 and 3 (0x4216F7, 0x4217A0): a burst that hit no
+    // friend is sprayed again, sixteen times for each point of the attacker's
+    // Intelligence, and any spray that does makes the weapon unsafe. The
+    // critters hit add up in the one attack, as there. Not for the flame
+    // thrower.
+    int sprays = 1;
+    if ((friendlyFireMode == 2 || friendlyFireMode == 3) && anim == ANIM_FIRE_BURST) {
+        sprays += 16 * intelligence;
     }
 
-    for (int index = 0; index < attack.extrasLength; index++) {
-        Object* candidate = attack.extras[index];
-        if (candidate->data.critter.combat.team == team
-            && candidate != attacker
-            && candidate != defender
-            && !critterIsDead(candidate)
-            && candidate != candidate->data.critter.combat.whoHitMe) {
-            int damageThreshold = critterGetStat(candidate, STAT_DAMAGE_THRESHOLD + damageType);
-            int damageResistance = critterGetStat(candidate, STAT_DAMAGE_RESISTANCE + damageType);
-            if (damageResistance * (maxDamage - damageThreshold) / 100 > 0) {
-                return true;
+    for (; sprays > 0; sprays--) {
+        int roundsHitMainTarget;
+        int roundsFired;
+        _compute_spray(&attack, accuracy, &roundsHitMainTarget, &roundsFired, anim);
+
+        if (attackerFriend != nullptr) {
+            for (int index = 0; index < attack.extrasLength; index++) {
+                if (attack.extras[index] == attackerFriend) {
+                    debugPrint("Friendly was in the way!");
+                    return true;
+                }
+            }
+        }
+
+        for (int index = 0; index < attack.extrasLength; index++) {
+            Object* candidate = attack.extras[index];
+            if (candidate->data.critter.combat.team == team
+                && candidate != attacker
+                && candidate != defender
+                && !critterIsDead(candidate)
+                && candidate != candidate->data.critter.combat.whoHitMe) {
+                int damageThreshold = critterGetStat(candidate, STAT_DAMAGE_THRESHOLD + damageType);
+                int damageResistance = critterGetStat(candidate, STAT_DAMAGE_RESISTANCE + damageType);
+                if (damageResistance * (maxDamage - damageThreshold) / 100 > 0) {
+                    return true;
+                }
             }
         }
     }

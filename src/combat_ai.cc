@@ -2573,7 +2573,9 @@ static HitMode _ai_pick_hit_mode(Object* attacker, Object* weapon, Object* defen
                 // SFALL: Fix to reduce friendly fire in burst attacks (for
                 // an unset `area_attack_mode`): unless the attacker is
                 // dumb, a burst that isn't safe isn't chosen.
+                // Not with CheckBurstFriendlyFire=-1.
                 if (intelligence >= 3
+                    && aiContentSetting("check_burst_friendly_fire", 0) >= 0
                     && weaponGetAnimationForHitMode(weapon, HIT_MODE_RIGHT_WEAPON_SECONDARY) == ANIM_FIRE_BURST
                     && _combat_safety_invalidate_weapon(attacker, weapon, HIT_MODE_RIGHT_WEAPON_SECONDARY, defender, nullptr)) {
                     useSecondaryMode = false;

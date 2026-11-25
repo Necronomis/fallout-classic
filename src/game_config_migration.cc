@@ -280,6 +280,7 @@ namespace {
         // [combat_ai]
         { kSfallCombatAi, "ItemPickUpFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "item_pickup_fix", "0" },
         { kSfallCombatAi, "NPCSwitchingWeaponFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_switching_weapon_fix", "1" },
+        { kSfallCombatAi, "CheckBurstFriendlyFire", CONTENT_CONFIG_COMBAT_AI_SECTION, "check_burst_friendly_fire", "0" },
         // [explosions]
         { kSfallMisc, "ExplosionsEmitLight", CONTENT_CONFIG_EXPLOSIONS_SECTION, "emit_light", "0" },
         { kSfallMisc, "Dynamite_DmgMax", CONTENT_CONFIG_EXPLOSIONS_SECTION, "dynamite_max", "50" },
