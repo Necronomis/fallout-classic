@@ -232,8 +232,11 @@ void sfall_gl_scr_remove_all()
 
 static bool sfall_gl_scr_can_execute_proc(Program* program, int proc)
 {
-    // matches check in scriptExecProc()
-    return proc != -1 && (program->flags & kGlobalScriptBusyFlags) == 0;
+    // matches check in scriptExecProc(). A script that has run its exit
+    // opcode is not interpreted any more; setting up the call would only
+    // leave four values on its stack each time, until it overflows (Olympus's
+    // gl_z_highlighting, on every map update).
+    return proc != -1 && (program->flags & kGlobalScriptBusyFlags) == 0 && !program->exited;
 }
 
 // Execute proc if it is found and not "busy".  Returns true if proc was executed
