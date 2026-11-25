@@ -454,6 +454,11 @@ void gameTimeSetTime(unsigned int time)
     }
 
     gGameTime = time;
+
+    // SFALL: set_game_time_hack (0x4A3488), once a game is running.
+    if (gGameLoaded) {
+        gameTimeWrap();
+    }
 }
 
 // 0x4A34CC inc_game_time
@@ -1163,6 +1168,9 @@ static void _script_chk_timed_events()
         gLastQueueProcessingTime = currentTime;
         if (!isInCombat()) {
             gGameTime += 1;
+
+            // SFALL: script_chk_timed_events_hack (0x4A3DF5).
+            gameTimeWrap();
         }
         shouldProcessQueue = true;
     }
