@@ -10,6 +10,7 @@
 #include "input.h"
 #include "memory.h"
 #include "platform_compat.h"
+#include "settings.h"
 #include "sound.h"
 #include "svga.h"
 
@@ -479,9 +480,22 @@ static int _lips_make_speech()
         gLipsData.field_14 = nullptr;
     }
 
+    // CE: no free encoder writes Interplay ACM, so a voice mod may ship the
+    // line as .WAV or .OGG instead. Either one wins over an .ACM of the same
+    // name in any archive; the .LIP is read as before, its marker positions
+    // counting bytes of the decoded 16-bit audio as they do for ACM.
+    static constexpr const char* kSpeechExtensions[] = { "WAV", "OGG", "ACM" };
+
     char path[COMPAT_MAX_PATH];
     char* audioBaseName = lips_fix_string(gLipsData.fileName, sizeof(gLipsData.fileName));
-    snprintf(path, sizeof(path), "%s%s\\%s.%s", "SOUND\\SPEECH\\", _lips_subdir_name, audioBaseName, "ACM");
+    for (const char* extension : kSpeechExtensions) {
+        snprintf(path, sizeof(path), "%s%s\\%s.%s", "SOUND\\SPEECH\\", _lips_subdir_name, audioBaseName, extension);
+
+        int fileSize;
+        if (dbGetFileSize(path, &fileSize) == 0) {
+            break;
+        }
+    }
 
     if (gLipsData.sound != nullptr) {
         soundDelete(gLipsData.sound);
@@ -506,6 +520,10 @@ static int _lips_make_speech()
         debugPrint("lips_make_speech: soundLoad failed with path ");
         debugPrint("%s -- file probably doesn't exist.\n", path);
         return -1;
+    }
+
+    if (settings.sound.debug) {
+        debugPrint("lips_make_speech: loaded %s\n", path);
     }
 
     return 0;
