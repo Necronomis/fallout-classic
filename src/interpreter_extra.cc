@@ -1794,6 +1794,17 @@ static void opUseObject(Program* program)
     }
 }
 
+// Whether |target| is straight ahead of |source|, or to one side and within
+// three times its perception.
+static bool objectCanSeeIsInFront(Object* source, Object* target)
+{
+    int direction = abs(source->rotation - tileGetRotationTo(source->tile, target->tile));
+    if (direction == 1 || direction == 5) {
+        return objectGetDistanceBetween(source, target) <= critterGetStat(source, STAT_PERCEPTION) * 3;
+    }
+    return direction == 0;
+}
+
 // obj_can_see_obj
 // 0x456AC4 op_obj_can_see_obj
 static void opObjectCanSeeObject(Program* program)
@@ -1812,8 +1823,33 @@ static void opObjectCanSeeObject(Program* program)
                 if (perceptionResult == PERCEPTION_FORCE) {
                     canSee = true;
                 } else if (perceptionResult == PERCEPTION_IN_RANGE) {
+                    // SFALL: ObjCanSeeObj_ShootThru_Fix. The line of sight
+                    // passes objects that can be shot through and continues
+                    // from every critter standing in it.
+                    bool seeThroughFix = false;
+                    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "obj_can_see_obj_shoot_thru_fix", &seeThroughFix, false);
+
                     Object* obstacle = nullptr;
-                    _make_straight_path(object1, object1->tile, object2->tile, nullptr, &obstacle, 16);
+                    if (seeThroughFix && objectCanSeeIsInFront(object1, object2)) {
+                        Object* source = object1;
+                        while (true) {
+                            obstacle = nullptr;
+                            _make_straight_path_func(source, source->tile, object2->tile, nullptr, &obstacle, 32, _obj_shoot_blocking_at);
+                            if (obstacle == nullptr) {
+                                obstacle = object2;
+                                break;
+                            }
+
+                            if (obstacle == object2 || ProtoId(obstacle).objectType() != OBJ_TYPE_CRITTER) {
+                                break;
+                            }
+
+                            source = obstacle;
+                        }
+                    } else {
+                        _make_straight_path(object1, object1->tile, object2->tile, nullptr, &obstacle, 16);
+                    }
+
                     if (obstacle == object2) {
                         canSee = true;
                     }

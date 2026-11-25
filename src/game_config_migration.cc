@@ -312,6 +312,7 @@ namespace {
         { kSfallMisc, "SkipLoadingGameSettings", CONTENT_CONFIG_MISC_SECTION, "skip_loading_game_settings", "0" },
         { kSfallMisc, "DisplayElectricalResist", CONTENT_CONFIG_MISC_SECTION, "display_electrical_resist", "0" },
         { kSfallMisc, "SpecialDeathGVAR", CONTENT_CONFIG_MISC_SECTION, "special_death_gvar", "491" },
+        { kSfallMisc, "ObjCanSeeObj_ShootThru_Fix", CONTENT_CONFIG_MISC_SECTION, "obj_can_see_obj_shoot_thru_fix", "0" },
         { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "SpeedInterfaceCounterAnims", CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
