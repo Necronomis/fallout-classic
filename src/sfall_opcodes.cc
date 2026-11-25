@@ -748,6 +748,21 @@ void op_set_map_time_multi(Program* program)
     wmSetScriptWorldMapMulti(value.asFloat());
 }
 
+// get_kill_counter
+static void op_get_kill_counter(Program* program)
+{
+    int killType = programStackPopInteger(program);
+    programStackPushInteger(program, killsGetByType(static_cast<KillType>(killType)));
+}
+
+// mod_kill_counter
+static void op_mod_kill_counter(Program* program)
+{
+    int amount = programStackPopInteger(program);
+    int killType = programStackPopInteger(program);
+    killsModByType(static_cast<KillType>(killType), amount);
+}
+
 // active_hand
 static void op_active_hand(Program* program)
 {
@@ -2684,7 +2699,9 @@ void sfallOpcodesInit()
     // 0x818b - void set_pipboy_available(int available)
 
     // 0x818c - int get_kill_counter(int critterType)
+    interpreterRegisterOpcode(0x818C, op_get_kill_counter);
     // 0x818d - void mod_kill_counter(int critterType, int amount)
+    interpreterRegisterOpcode(0x818D, op_mod_kill_counter);
 
     // 0x818e - int get_perk_owed()
     interpreterRegisterOpcode(0x818E, op_get_perk_owed);

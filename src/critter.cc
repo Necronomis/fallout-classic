@@ -709,6 +709,18 @@ int killsGetByType(KillType killType)
     return 0;
 }
 
+// sfall's mod_kill_counter (0x18d): adds to a kill count without the
+// engine's kill bookkeeping, for kills a script makes outside combat.
+int killsModByType(KillType killType, int amount)
+{
+    if (killTypeIsValid(killType)) {
+        gKillsByType[killType] += amount;
+        return 0;
+    }
+
+    return -1;
+}
+
 // 0x42D8C0 critter_kill_count_load
 int killsLoad(File* stream)
 {
