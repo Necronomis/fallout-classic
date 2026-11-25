@@ -2055,7 +2055,8 @@ int _compute_dmg_damage(int min, int max, Object* obj, int* knockbackDistancePtr
 
     if (knockbackDistancePtr != nullptr) {
         if ((obj->flags & OBJECT_MULTIHEX) == OBJECT_NONE && damageType != DAMAGE_TYPE_ELECTRICAL) {
-            *knockbackDistancePtr = damage / 10;
+            // SFALL: KnockbackMod for critter_dmg (0x4136D3).
+            *knockbackDistancePtr = knockbackApplyModifiers(10, damage, nullptr, obj);
         }
     }
 

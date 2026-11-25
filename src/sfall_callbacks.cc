@@ -44,6 +44,7 @@ void sfallOnGameReset()
 {
     inventoryResetInvenApCost();
     combatResetFo1HitChance();
+    knockbackResetModifiers();
     gameDialogResetPartyMemberCcMsgIds();
     reactionResetThresholds();
     scriptSoundReset();
