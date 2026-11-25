@@ -2,6 +2,13 @@
 
 #include <string.h>
 
+#include <vector>
+
+#include "color.h"
+#include "draw.h"
+#include "game.h"
+#include "geometry.h"
+#include "input.h"
 #include "memory_manager.h"
 #include "mouse.h"
 #include "movie.h"
@@ -165,6 +172,14 @@ char* off_56DBE8;
 // 0x56DBEC
 char* off_56DBEC;
 
+// The program waiting in dialogGo and where it resumes.
+static Program* gDialogWaitingProgram = nullptr;
+static int gDialogWaitingInstructionPointer;
+
+static char* dialogCopyString(const char* string);
+static void dialogDrawReply(int windowIndex, STRUCT_56DAE0_FIELD_4* reply);
+static int dialogPickOption(int windowIndex, STRUCT_56DAE0_FIELD_4* reply);
+
 // 0x42F434 getReply
 STRUCT_56DAE0_FIELD_4* _getReply()
 {
@@ -294,6 +309,32 @@ void _replyFree()
     if (ptr->field_4 != nullptr) {
         internal_free_safe(ptr->field_4, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 867
     }
+}
+
+// Adds a reply to the dialog being built and makes it the one options are
+// added to. The reply keeps the title, font and flags set at this moment.
+static void _replyAddNew(const char* name, const char* text)
+{
+    STRUCT_56DAE0* dialog = &(_dialog[_tods]);
+
+    if (dialog->field_4 == nullptr) {
+        dialog->field_8 = 1;
+        dialog->field_4 = (STRUCT_56DAE0_FIELD_4*)internal_malloc_safe(sizeof(STRUCT_56DAE0_FIELD_4), __FILE__, __LINE__);
+    } else {
+        dialog->field_8++;
+        dialog->field_4 = (STRUCT_56DAE0_FIELD_4*)internal_realloc_safe(dialog->field_4, sizeof(STRUCT_56DAE0_FIELD_4) * dialog->field_8, __FILE__, __LINE__);
+    }
+
+    STRUCT_56DAE0_FIELD_4* reply = &(dialog->field_4[dialog->field_8 - 1]);
+    reply->field_0 = dialogCopyString(gDialogReplyTitle);
+    reply->field_4 = dialogCopyString(name);
+    reply->field_8 = dialogCopyString(text);
+    reply->field_C = nullptr;
+    reply->field_10 = word_56DB60;
+    reply->field_14 = 0;
+    reply->field_18 = windowGetFont();
+
+    dialog->field_C = dialog->field_8 - 1;
 }
 
 // 0x42FB94 endDialog
@@ -488,8 +529,12 @@ int dialogSetReplyTitle(const char* a1)
 // 0x430EFC dialogReply
 int _dialogReply(const char* a1, const char* a2)
 {
-    // TODO: Incomplete.
-    // _replyAddNew(a1, a2);
+    if (_tods == -1) {
+        return 1;
+    }
+
+    _replyAddNew(a1, a2);
+
     return 0;
 }
 
@@ -524,11 +569,325 @@ int dialogMessage(const char* a1, const char* a2, int timeout)
     return -1;
 }
 
+// Shows the replies of the dialog on top of the stack, one at a time, each
+// with its options, until an option that runs a procedure is picked or the
+// script quits the dialog. An option that names a reply shows that reply.
+//
+// CE: The original of this function and of the ones it drew its two windows
+// with is not reconstructed. This is written from what scripts are promised:
+// the reply and option windows, border, spacing, colors, fonts and flags
+// they set, and the way procedures of the script run while it waits here.
+// The scroll buttons, the reply title and replies with media are left out.
+//
 // 0x431088 dialogGo
 int dialogGo(int a1)
 {
-    // TODO: Incomplete.
-    return -1;
+    if (_tods == -1) {
+        return -1;
+    }
+
+    if (_inDialog != 0) {
+        return -2;
+    }
+
+    STRUCT_56DAE0* dialog = &(_dialog[_tods]);
+    Program* program = dialog->field_0;
+
+    int replyIndex = dialog->field_10 != -1 ? dialog->field_10 : (a1 >> 16);
+
+    // The script waits in its sayend. Procedures called into it meanwhile -
+    // hooks, button procedures, the option picked - have to run now, which
+    // the flag set around the wait would put off.
+    int childCallFlag = program->flags & PROGRAM_FLAG_CHILD_CALL;
+    program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
+    gDialogWaitingProgram = program;
+    gDialogWaitingInstructionPointer = program->instructionPointer;
+
+    _inDialog = 1;
+    _exitDialog = 0;
+
+    int replyWindowIndex = -1;
+    int optionsWindowIndex = -1;
+    if (dword_56DB7C > 0 && dword_56DB80 > 0) {
+        replyWindowIndex = scriptWindowCreate("dialogReply", dword_56DB84, dword_56DB88, dword_56DB7C, dword_56DB80, COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_NONE);
+    }
+    if (dword_56DB64 > 0 && dword_56DB68 > 0) {
+        optionsWindowIndex = scriptWindowCreate("dialogOptions", dword_56DB6C, dword_56DB70, dword_56DB64, dword_56DB68, COLOR_BLACK | DRAW_TEXT_FLAG_NONE, WINDOW_NONE);
+    }
+
+    while (_exitDialog == 0 && replyIndex >= 0 && replyIndex < dialog->field_8) {
+        dialog->field_10 = replyIndex;
+
+        STRUCT_56DAE0_FIELD_4* reply = &(dialog->field_4[replyIndex]);
+
+        if (replyWindowIndex != -1) {
+            dialogDrawReply(replyWindowIndex, reply);
+        }
+
+        int optionIndex = -1;
+        if (optionsWindowIndex != -1) {
+            optionIndex = dialogPickOption(optionsWindowIndex, reply);
+        }
+
+        if (optionIndex == -1) {
+            break;
+        }
+
+        // The procedure can add replies, which moves them.
+        STRUCT_56DAE0_FIELD_4_FIELD_C option = dialog->field_4[replyIndex].field_C[optionIndex];
+        if (option.kind == 2) {
+            replyIndex = -1;
+            if (option.string != nullptr) {
+                for (int index = 0; index < dialog->field_8; index++) {
+                    const char* name = dialog->field_4[index].field_4;
+                    if (name != nullptr && compat_stricmp(name, option.string) == 0) {
+                        replyIndex = index;
+                        break;
+                    }
+                }
+            }
+        } else {
+            programExecuteProcedure(program, option.proc);
+            break;
+        }
+    }
+
+    if (replyWindowIndex != -1) {
+        scriptWindowDelete("dialogReply");
+    }
+    if (optionsWindowIndex != -1) {
+        scriptWindowDelete("dialogOptions");
+    }
+
+    _endDialog();
+
+    _inDialog = 0;
+    _exitDialog = 0;
+    gDialogWaitingProgram = nullptr;
+    program->flags |= childCallFlag;
+
+    return 0;
+}
+
+// Whether |program| waits in its sayend. Such a program is not given time by
+// the scheduler: it would run on from behind the dialog it is still in.
+bool dialogIsWaitingProgram(Program* program)
+{
+    return gDialogWaitingProgram != nullptr && gDialogWaitingProgram == program;
+}
+
+static char* dialogCopyString(const char* string)
+{
+    if (string == nullptr) {
+        return nullptr;
+    }
+
+    char* copy = (char*)internal_malloc_safe(strlen(string) + 1, __FILE__, __LINE__);
+    strcpy(copy, string);
+    return copy;
+}
+
+static TextAlignment dialogGetTextAlignment(int flags)
+{
+    TextAlignment textAlignment = static_cast<TextAlignment>(flags & 0x03);
+    return textAlignmentIsValid(textAlignment) ? textAlignment : TEXT_ALIGNMENT_LEFT;
+}
+
+// Paints the background of a dialog window and returns the window itself.
+static int dialogPrepareWindow(int windowIndex, const char* windowName, char* backgroundFileName)
+{
+    int win = scriptWindowGetWindow(windowIndex);
+    if (win == -1) {
+        return -1;
+    }
+
+    if (scriptWindowPush(windowName) != -1) {
+        if (backgroundFileName != nullptr) {
+            scriptWindowDisplay(backgroundFileName, 0, 0, windowGetWidth(win), windowGetHeight(win));
+        } else {
+            bufferFill(windowGetBuffer(win), windowGetWidth(win), windowGetHeight(win), windowGetWidth(win), _colorTable[0]);
+        }
+        _popWindow();
+    }
+
+    return win;
+}
+
+static void dialogDrawReply(int windowIndex, STRUCT_56DAE0_FIELD_4* reply)
+{
+    int win = dialogPrepareWindow(windowIndex, "dialogReply", off_56DB8C);
+    if (win == -1) {
+        return;
+    }
+
+    if (reply->field_8 != nullptr) {
+        Color color = _replyRGBset
+            ? _colorTable[gDialogReplyColorB | (gDialogReplyColorG << 5) | (gDialogReplyColorR << 10)]
+            : scriptWindowGetTextColor();
+
+        _drawStr(win,
+            static_cast<char*>(reply->field_8),
+            reply->field_18,
+            windowGetWidth(win) - 2 * gDialogBorderX,
+            windowGetHeight(win) - 2 * gDialogBorderY,
+            gDialogBorderX,
+            gDialogBorderY,
+            color | scriptWindowGetTextFlags(),
+            dialogGetTextAlignment(reply->field_10),
+            0);
+    }
+
+    windowRefresh(win);
+}
+
+static void dialogDrawOption(int win, STRUCT_56DAE0_FIELD_4_FIELD_C* option, const Rect* rect, bool highlighted)
+{
+    if (option->field_0 == nullptr) {
+        return;
+    }
+
+    Color color;
+    if (highlighted) {
+        color = scriptWindowGetHighlightColor();
+    } else if (_optionRGBset) {
+        color = _colorTable[gDialogOptionColorB | (gDialogOptionColorG << 5) | (gDialogOptionColorR << 10)];
+    } else {
+        color = scriptWindowGetTextColor();
+    }
+
+    _drawStr(win,
+        option->field_0,
+        option->field_18,
+        rect->right - rect->left,
+        rect->bottom - rect->top,
+        rect->left,
+        rect->top,
+        color | scriptWindowGetTextFlags(),
+        dialogGetTextAlignment(option->field_1A),
+        0);
+}
+
+// Runs what window buttons queued on the waiting program: a button calls its
+// procedure by leaving it to be run next, and nothing else runs the program
+// while it waits.
+static void dialogRunQueuedProcedures(Program* program)
+{
+    jmp_buf env;
+    memcpy(env, program->env, sizeof(env));
+
+    for (int steps = 0; steps < 1000000; steps++) {
+        if (program->instructionPointer == gDialogWaitingInstructionPointer
+            || program->exited
+            || (program->flags & (PROGRAM_FLAG_EXITED | PROGRAM_FLAG_FATAL_ERROR)) != 0) {
+            break;
+        }
+
+        programInterpret(program, 1);
+    }
+
+    memcpy(program->env, env, sizeof(env));
+}
+
+// Lists the options of |reply| and waits until one is picked. Returns its
+// index, or -1 when the dialog is quit.
+static int dialogPickOption(int windowIndex, STRUCT_56DAE0_FIELD_4* reply)
+{
+    int win = dialogPrepareWindow(windowIndex, "dialogOptions", off_56DB74);
+    if (win == -1) {
+        return -1;
+    }
+
+    int oldFont = windowGetFont();
+
+    // Options are stacked from the top border down, as many as fit.
+    std::vector<Rect> rects;
+    int width = windowGetWidth(win) - 2 * gDialogBorderX;
+    int maxY = windowGetHeight(win) - gDialogBorderY;
+    int y = gDialogBorderY;
+    for (int index = 0; index < reply->field_14; index++) {
+        STRUCT_56DAE0_FIELD_4_FIELD_C* option = &(reply->field_C[index]);
+        if (option->field_0 == nullptr) {
+            break;
+        }
+
+        windowSetFont(option->field_18);
+
+        int lines;
+        char** strings = windowWordWrap(option->field_0, width, 0, &lines);
+        windowFreeWordList(strings, lines);
+
+        int height = lines * fontGetLineHeight();
+        if (y + height > maxY) {
+            break;
+        }
+
+        Rect rect;
+        rect.left = gDialogBorderX;
+        rect.top = y;
+        rect.right = gDialogBorderX + width;
+        rect.bottom = y + height;
+        rects.push_back(rect);
+
+        dialogDrawOption(win, option, &rect, false);
+
+        y += height + gDialogOptionSpacing;
+    }
+
+    windowSetFont(oldFont);
+    windowRefresh(win);
+
+    Program* program = _dialog[_tods].field_0;
+    int highlightedIndex = -1;
+    int pickedIndex = -1;
+
+    while (_exitDialog == 0 && pickedIndex == -1) {
+        sharedFpsLimiter.mark();
+
+        inputGetInput();
+        dialogRunQueuedProcedures(program);
+
+        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE || program->exited) {
+            break;
+        }
+
+        Rect windowRect;
+        windowGetRect(win, &windowRect);
+
+        int mouseX;
+        int mouseY;
+        mouseGetPosition(&mouseX, &mouseY);
+        mouseX -= windowRect.left;
+        mouseY -= windowRect.top;
+
+        int hoveredIndex = -1;
+        if (windowGetAtPoint(mouseX + windowRect.left, mouseY + windowRect.top) == win) {
+            for (size_t index = 0; index < rects.size(); index++) {
+                if (mouseX >= rects[index].left && mouseX < rects[index].right && mouseY >= rects[index].top && mouseY < rects[index].bottom) {
+                    hoveredIndex = static_cast<int>(index);
+                    break;
+                }
+            }
+        }
+
+        if (hoveredIndex != highlightedIndex) {
+            if (highlightedIndex != -1) {
+                dialogDrawOption(win, &(reply->field_C[highlightedIndex]), &(rects[highlightedIndex]), false);
+            }
+            if (hoveredIndex != -1) {
+                dialogDrawOption(win, &(reply->field_C[hoveredIndex]), &(rects[hoveredIndex]), true);
+            }
+            highlightedIndex = hoveredIndex;
+        }
+
+        if (hoveredIndex != -1 && (mouseGetEvent() & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+            pickedIndex = hoveredIndex;
+        }
+
+        renderPresent();
+        sharedFpsLimiter.throttle();
+    }
+
+    return _exitDialog == 0 ? pickedIndex : -1;
 }
 
 // 0x431184 dialogGetExitPoint

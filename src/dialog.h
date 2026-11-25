@@ -117,6 +117,7 @@ int _dialogOption(const char* a1, const char* a2);
 int _dialogOptionProc(const char* a1, int a2);
 int dialogMessage(const char* a1, const char* a2, int timeout);
 int dialogGo(int a1);
+bool dialogIsWaitingProgram(Program* program);
 int _dialogGetExitPoint();
 int _dialogQuit();
 int dialogSetOptionWindow(int a1, int a2, int a3, int a4, char* a5);

@@ -9,6 +9,7 @@
 
 #include "db.h"
 #include "debug.h"
+#include "dialog.h"
 #include "export.h"
 #include "input.h"
 #include "interpreter_lib.h"
@@ -3073,7 +3074,7 @@ void _updatePrograms()
     ProgramListNode* curr = gInterpreterProgramListHead;
     while (curr != nullptr) {
         ProgramListNode* next = curr->next;
-        if (curr->program != nullptr) {
+        if (curr->program != nullptr && !dialogIsWaitingProgram(curr->program)) {
             programInterpret(curr->program, interpreterCpuBurstSize);
 
             if (curr->program->exited) {
