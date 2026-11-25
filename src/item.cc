@@ -1755,7 +1755,7 @@ int weaponGetThrowRange(Object* critter, int range)
 
     // SFALL: apply_heaveho_fix, for anyone who has the perk.
     if (perkHasHeaveHoTweak()) {
-        return std::min(3 * effectiveStrength, range) + 6 * perkGetRank(critter, PERK_HEAVE_HO);
+        return std::min(3 * effectiveStrength, range) + perkGetHeaveHoTweakRange() * perkGetRank(critter, PERK_HEAVE_HO);
     }
 
     if (critter == gDude || objectIsPartyMember(critter)) {

@@ -33,6 +33,8 @@ int perksInit();
 void perksReset();
 void perkApplyHeaveHoTweak();
 bool perkHasHeaveHoTweak();
+int perkGetHeaveHoTweakRange();
+void perkSetHeaveHoTweakRange(int hexes);
 void perksExit();
 int perksLoad(File* stream);
 int perksSave(File* stream);
