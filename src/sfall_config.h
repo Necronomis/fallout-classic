@@ -15,6 +15,7 @@ namespace fallout {
 #define SFALL_CONFIG_OVERRIDE_CRITICALS_FILE_KEY "OverrideCriticalFile"
 #define SFALL_CONFIG_BOOKS_FILE_KEY "BooksFile"
 #define SFALL_CONFIG_DERIVED_STATS_FILE_KEY "DerivedStats"
+#define SFALL_CONFIG_DRUGS_FILE_KEY "DrugsFile"
 #define SFALL_CONFIG_ELEVATORS_FILE_KEY "ElevatorsFile"
 #define SFALL_CONFIG_PERKS_FILE_KEY "PerksFile"
 #define SFALL_CONFIG_SKILLS_FILE_KEY "SkillsFile"

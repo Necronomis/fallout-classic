@@ -75,6 +75,7 @@ static void booksInitCustom();
 static void booksAdd(const ProtoId& bookProtoId, int messageId, Skill skill);
 static void booksExit();
 
+static void drugsInitCustom();
 static void explosionsInit();
 static void explosionsReset();
 static void explosionsExit();
@@ -86,6 +87,17 @@ typedef struct DrugDescription {
     int gvar;
     int maxActiveEffects;
 } DrugDescription;
+
+// SFALL: DrugsFile. A drug outside the addiction table, or more settings for
+// one inside it.
+typedef struct CustomDrugDescription {
+    int drugPid;
+    // -1: the addiction table's own limit applies.
+    int maxActiveEffects;
+    // Minutes of withdrawal; 0: the game's 7 days.
+    int addictionTime;
+    int gvar;
+} CustomDrugDescription;
 
 typedef struct BookDescription {
     int bookPid;
@@ -178,6 +190,7 @@ static Object* _wd_obj;
 // 0x59E990 wd_gvar
 static int _wd_gvar;
 
+static std::vector<CustomDrugDescription> gCustomDrugs;
 static std::vector<BookDescription> gBooks;
 static bool gExplosionEmitsLight;
 static int gGrenadeExplosionRadius;
@@ -220,6 +233,8 @@ int itemsInit()
             cursor++;
         }
     }
+
+    drugsInitCustom();
 
     if (!messageListInit(&gItemsMessageList)) {
         return -1;
@@ -2987,9 +3002,98 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
     }
 }
 
+static void drugsInitCustom()
+{
+    gCustomDrugs.clear();
+
+    char* drugsFile = nullptr;
+    configGetString(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DRUGS_FILE_KEY, &drugsFile);
+    if (drugsFile == nullptr || drugsFile[0] == '\0') {
+        return;
+    }
+
+    ScopedConfig config { drugsFile, false };
+    if (!config) {
+        debugPrint("Drugs config %s not found.\n", drugsFile);
+        return;
+    }
+
+    int count = 0;
+    configGetInt(config.get(), "main", "Count", &count, 0);
+    count = std::min(count, 50);
+
+    for (int index = 1; index <= count; index++) {
+        char section[4];
+        snprintf(section, sizeof(section), "%d", index);
+
+        int pid = 0;
+        configGetInt(config.get(), section, "PID", &pid, 0);
+        if (pid <= 0) {
+            continue;
+        }
+
+        CustomDrugDescription customDrug = {};
+        customDrug.drugPid = pid;
+        configGetInt(config.get(), section, "AddictTime", &(customDrug.addictionTime), 0);
+
+        int maxActiveEffects = -1;
+        configGetInt(config.get(), section, "NumEffects", &maxActiveEffects, -1);
+
+        DrugDescription* drugDescription = nullptr;
+        for (int engineIndex = 0; engineIndex < ADDICTION_COUNT; engineIndex++) {
+            if (gDrugDescriptions[engineIndex].drugPid == pid) {
+                drugDescription = &(gDrugDescriptions[engineIndex]);
+                break;
+            }
+        }
+
+        if (drugDescription != nullptr) {
+            if (maxActiveEffects > -1) {
+                drugDescription->maxActiveEffects = maxActiveEffects;
+            }
+            customDrug.maxActiveEffects = -1;
+        } else {
+            customDrug.maxActiveEffects = std::max(maxActiveEffects, 0);
+            configGetInt(config.get(), section, "GvarID", &(customDrug.gvar), 0);
+            customDrug.gvar = std::max(customDrug.gvar, 0);
+        }
+
+        gCustomDrugs.push_back(customDrug);
+    }
+}
+
 // 0x479EE4
 static bool _drug_effect_allowed(Object* critter, const ProtoId& protoId)
 {
+    // SFALL: DrugsFile.
+    for (const auto& customDrug : gCustomDrugs) {
+        if (ProtoId(customDrug.drugPid) != protoId) {
+            continue;
+        }
+
+        if (customDrug.maxActiveEffects == -1) {
+            break;
+        }
+
+        if (customDrug.maxActiveEffects == 0) {
+            return true;
+        }
+
+        int count = 0;
+        DrugEffectEvent* drugEffectEvent = (DrugEffectEvent*)queueFindFirstEvent(critter, EVENT_TYPE_DRUG);
+        while (drugEffectEvent != nullptr) {
+            if (ProtoId(drugEffectEvent->drugPid) == protoId) {
+                count++;
+                if (count >= customDrug.maxActiveEffects) {
+                    return false;
+                }
+            }
+            drugEffectEvent = (DrugEffectEvent*)queueFindNextEvent(critter, EVENT_TYPE_DRUG);
+        }
+
+        return true;
+    }
+
     int index;
     DrugDescription* drugDescription;
     for (index = 0; index < ADDICTION_COUNT; index++) {
@@ -3435,6 +3539,16 @@ static void performWithdrawalStart(Object* obj, Perk perk, const ProtoId& protoI
     }
 
     int duration = 10080;
+    // SFALL: DrugsFile.
+    for (const auto& customDrug : gCustomDrugs) {
+        if (ProtoId(customDrug.drugPid) == protoId) {
+            if (customDrug.addictionTime > 0) {
+                duration = customDrug.addictionTime;
+            }
+            break;
+        }
+    }
+
     if (obj == gDude) {
         if (traitIsSelectedAndActive(TRAIT_CHEM_RELIANT)) {
             duration /= 2;
@@ -3472,6 +3586,16 @@ static void performWithdrawalEnd(Object* obj, Perk perk)
 // 0x47A5B4
 static int drugGetAddictionGvarByProtoId(const ProtoId& drugProtoId)
 {
+    // SFALL: DrugsFile.
+    for (const auto& customDrug : gCustomDrugs) {
+        if (ProtoId(customDrug.drugPid) == drugProtoId) {
+            if (customDrug.gvar > 0) {
+                return customDrug.gvar;
+            }
+            break;
+        }
+    }
+
     for (int index = 0; index < ADDICTION_COUNT; index++) {
         DrugDescription* drugDescription = &(gDrugDescriptions[index]);
         if (ProtoId(drugDescription->drugPid) == drugProtoId) {
