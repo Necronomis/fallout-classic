@@ -422,9 +422,9 @@ static void op_graphics_funcs_available(Program* program)
     programStackPushInteger(program, 0);
 }
 
-// sfall 5: an integer setting of sfall's own configuration (ddraw.ini), by
-// section and key, or |defaultValue| when it is not set.
-static void op_get_sfall_config_int(Program* program)
+// get_config_setting (sfall 5): an integer setting of sfall's own configuration
+// (ddraw.ini), by section and key, or |defaultValue| when it is not set.
+static void op_get_config_setting(Program* program)
 {
     int defaultValue = programStackPopInteger(program);
     ProgramValue keyValue = programStackPopValue(program);
@@ -3040,8 +3040,8 @@ void sfallOpcodesInit()
     // 0x8281 - any sfall_func8(string funcName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
     interpreterRegisterOpcode(0x8281, op_sfall_func8);
 
-    // 0x8282 - int get_sfall_config_int(string section, string key, int default) (sfall 5)
-    interpreterRegisterOpcode(0x8282, op_get_sfall_config_int);
+    // 0x8282 - int get_config_setting(string section, string key, int default) (sfall 5)
+    interpreterRegisterOpcode(0x8282, op_get_config_setting);
     // 0x8285 - increment operator (sfall 5)
     interpreterRegisterOpcode(0x8285, op_increment);
 
