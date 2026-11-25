@@ -81,6 +81,10 @@ void combat_reset_hit_location_penalty();
 void combatSetFo1HitChance(bool enabled);
 void combatResetFo1HitChance();
 Attack* combat_get_data();
+void knockbackSetModifier(Object* critter, bool attacker, int type, double value);
+void knockbackRemoveModifier(Object* critter, bool attacker);
+int knockbackApplyModifiers(int divisor, int damage, Object* attacker, Object* target);
+void knockbackResetModifiers();
 
 static inline bool isInCombat()
 {

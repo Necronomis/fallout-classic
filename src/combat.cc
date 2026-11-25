@@ -1,8 +1,11 @@
 #include "combat.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <vector>
 
 #include "actions.h"
 #include "animation.h"
@@ -5030,7 +5033,8 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
         if (shouldKnockback) {
             int knockbackDistanceDivisor = weaponGetPerk(attack->weapon) == PERK_WEAPON_KNOCKBACK ? 5 : 10;
 
-            *knockbackDistancePtr = *damagePtr / knockbackDistanceDivisor;
+            // SFALL: KnockbackMod (0x424B76).
+            *knockbackDistancePtr = knockbackApplyModifiers(knockbackDistanceDivisor, *damagePtr, attack->attacker, critter);
 
             if (hasStonewall) {
                 *knockbackDistancePtr /= 2;
@@ -7372,6 +7376,87 @@ void combatResetFo1HitChance()
 Attack* combat_get_data()
 {
     return &_main_ctd;
+}
+
+// SFALL: set_target_knockback / set_attacker_knockback. A modifier is kept
+// against the critter's unique object id; type 0 sets the distance, type 1
+// multiplies it.
+struct KnockbackModifier {
+    int id;
+    int type;
+    double value;
+};
+
+static std::vector<KnockbackModifier> gKnockbackTargetModifiers;
+static std::vector<KnockbackModifier> gKnockbackAttackerModifiers;
+
+static std::vector<KnockbackModifier>& knockbackModifiers(bool attacker)
+{
+    return attacker ? gKnockbackAttackerModifiers : gKnockbackTargetModifiers;
+}
+
+void knockbackSetModifier(Object* critter, bool attacker, int type, double value)
+{
+    int id = scriptsSetUniqueObjectId(critter);
+    std::vector<KnockbackModifier>& modifiers = knockbackModifiers(attacker);
+    for (KnockbackModifier& modifier : modifiers) {
+        if (modifier.id == id) {
+            modifier.type = type;
+            modifier.value = value;
+            return;
+        }
+    }
+    modifiers.push_back({ id, type, value });
+}
+
+void knockbackRemoveModifier(Object* critter, bool attacker)
+{
+    std::vector<KnockbackModifier>& modifiers = knockbackModifiers(attacker);
+    for (auto it = modifiers.begin(); it != modifiers.end(); ++it) {
+        if (it->id == critter->id) {
+            modifiers.erase(it);
+            return;
+        }
+    }
+}
+
+static double knockbackApplyModifierList(const std::vector<KnockbackModifier>& modifiers, Object* object, double value)
+{
+    for (const KnockbackModifier& modifier : modifiers) {
+        if (modifier.id == object->id) {
+            switch (modifier.type) {
+            case 0:
+                return modifier.value;
+            case 1:
+                return value * modifier.value;
+            }
+            break;
+        }
+    }
+    return value;
+}
+
+// Damage over divisor, as the engine computes knockback, then the attacker's
+// and the target's modifiers in that order (sfall's CalcKnockbackMod; weapon
+// modifiers are not implemented).
+int knockbackApplyModifiers(int divisor, int damage, Object* attacker, Object* target)
+{
+    if (gKnockbackTargetModifiers.empty() && gKnockbackAttackerModifiers.empty()) {
+        return damage / divisor;
+    }
+
+    double result = static_cast<double>(damage) / static_cast<double>(divisor);
+    if (attacker != nullptr) {
+        result = knockbackApplyModifierList(gKnockbackAttackerModifiers, attacker, result);
+    }
+    result = knockbackApplyModifierList(gKnockbackTargetModifiers, target, result);
+    return static_cast<int>(floor(result));
+}
+
+void knockbackResetModifiers()
+{
+    gKnockbackTargetModifiers.clear();
+    gKnockbackAttackerModifiers.clear();
 }
 
 } // namespace fallout

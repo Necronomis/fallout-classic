@@ -763,6 +763,50 @@ static void op_mod_kill_counter(Program* program)
     killsModByType(static_cast<KillType>(killType), amount);
 }
 
+// set_target_knockback, set_attacker_knockback
+static void op_set_critter_knockback(Program* program, bool attacker, const char* name)
+{
+    ProgramValue value = programStackPopValue(program);
+    int type = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+
+    if (critter == nullptr || FrmId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        programPrintError("%s: the object is not a critter", name);
+        return;
+    }
+
+    knockbackSetModifier(critter, attacker, type, value.asFloat());
+}
+
+static void op_set_target_knockback(Program* program)
+{
+    op_set_critter_knockback(program, false, "set_target_knockback");
+}
+
+static void op_set_attacker_knockback(Program* program)
+{
+    op_set_critter_knockback(program, true, "set_attacker_knockback");
+}
+
+// remove_target_knockback, remove_attacker_knockback
+static void op_remove_critter_knockback(Program* program, bool attacker)
+{
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    if (critter != nullptr) {
+        knockbackRemoveModifier(critter, attacker);
+    }
+}
+
+static void op_remove_target_knockback(Program* program)
+{
+    op_remove_critter_knockback(program, false);
+}
+
+static void op_remove_attacker_knockback(Program* program)
+{
+    op_remove_critter_knockback(program, true);
+}
+
 // active_hand
 static void op_active_hand(Program* program)
 {
@@ -2721,10 +2765,14 @@ void sfallOpcodesInit()
 
     // 0x8195 - void set_weapon_knockback(object weapon, int type, int/float value)
     // 0x8196 - void set_target_knockback(object critter, int type, int/float value)
+    interpreterRegisterOpcode(0x8196, op_set_target_knockback);
     // 0x8197 - void set_attacker_knockback(object critter, int type, int/float value)
+    interpreterRegisterOpcode(0x8197, op_set_attacker_knockback);
     // 0x8198 - void remove_weapon_knockback(object weapon)
     // 0x8199 - void remove_target_knockback(object critter)
+    interpreterRegisterOpcode(0x8199, op_remove_target_knockback);
     // 0x819a - void remove_attacker_knockback(object critter)
+    interpreterRegisterOpcode(0x819A, op_remove_attacker_knockback);
 
     // 0x819d - void  set_sfall_global(string/int varname, int/float value)
     interpreterRegisterOpcode(0x819D, op_set_sfall_global);
