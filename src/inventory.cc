@@ -6339,8 +6339,21 @@ static InventoryAmmoMoveResult _drop_ammo_into_weapon(Object* weapon, Object* am
         return INVENTORY_AMMO_MOVE_RESULT_BLOCKED;
     }
 
+    // SFALL: ReloadReserve (0x47655F). No "Move Items" window: every box but
+    // the reserve goes into the weapon, or one box when the reserve is all
+    // there is. Without it qol.fast_ammo_load uses every box, as a reserve
+    // of 0 does.
+    int reloadReserve = -1;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", &reloadReserve, -1);
+
     int quantityToMove;
-    if (settings.qol.fast_ammo_load) {
+    if (reloadReserve >= 0) {
+        if (quantity > 1) {
+            quantityToMove = quantity > reloadReserve ? quantity - reloadReserve : 1;
+        } else {
+            quantityToMove = 1;
+        }
+    } else if (settings.qol.fast_ammo_load) {
         quantityToMove = quantity;
     } else if (quantity > 1) {
         quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, ammo, quantity);

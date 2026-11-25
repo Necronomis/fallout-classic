@@ -296,6 +296,7 @@ namespace {
         { kSfallMisc, "NPCAutoLevel", CONTENT_CONFIG_MISC_SECTION, "npc_auto_level", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
         { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
+        { kSfallMisc, "ReloadReserve", CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", "-1" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
         { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallInterface, "TravelMarkerStyles", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", "" },
