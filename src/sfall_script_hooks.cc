@@ -858,6 +858,33 @@ bool scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode,
 }
 
 /*
+Runs when the AI picks the better of two weapons while searching its inventory.
+
+Critter arg0 - the critter searching for a weapon
+Item    arg1 - the weapon chosen from the two
+Item    arg2 - the first choice
+Item    arg3 - the second choice
+Critter arg4 - the critter's target (can be 0)
+
+Item    ret0 - overrides the chosen weapon
+*/
+Object* scriptHooks_BestWeapon(Object* critter, Object* bestWeapon, Object* weapon1, Object* weapon2, Object* target)
+{
+    if (scriptHooks[HOOK_BESTWEAPON].empty()) {
+        return bestWeapon;
+    }
+
+    ScriptHookCall hook(HOOK_BESTWEAPON, 1, { critter, bestWeapon, weapon1, weapon2, target });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        bestWeapon = hook.getReturnValueAt(0).asObject();
+    }
+
+    return bestWeapon;
+}
+
+/*
 Runs when a game event rolls for success or failure.
 
 int     arg0 - event type: 1 attack, 2 bullet of a burst, 3 skill, 4 Repair, 5 Doctor, 6 Steal (thief), 7 Steal (the target catching the thief)
