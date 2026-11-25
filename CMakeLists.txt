@@ -73,6 +73,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/combat_ai_internal.h"
     "src/combat_ai_smart.cc"
     "src/combat_ai_smart.h"
+    "src/combat_ai_tactics.cc"
+    "src/combat_ai_tactics.h"
     "src/combat_defs.h"
     "src/combat.cc"
     "src/combat.h"

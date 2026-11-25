@@ -14,6 +14,7 @@
 #include "combat.h"
 #include "combat_ai_internal.h"
 #include "combat_ai_smart.h"
+#include "combat_ai_tactics.h"
 #include "config.h"
 #include "content_config.h"
 #include "critter.h"
@@ -1260,7 +1261,9 @@ void _ai_run_away(Object* a1, Object* a2)
             }
         }
 
-        if (actionPoints > 0) {
+        // TACTICS (companion_tactics): not to a hex in the player's line of
+        // fire.
+        if (actionPoints > 0 && aiTacticsCompanionMoveEnd(a1, nullptr, &destination, combatData->ap)) {
             reg_anim_begin(ANIMATION_REQUEST_RESERVED);
             _combatai_msg(a1, nullptr, AI_MESSAGE_TYPE_RUN, 0);
             animationRegisterRunToTile(a1, destination, a1->elevation, combatData->ap, 0);
@@ -1316,7 +1319,9 @@ int _ai_move_away(Object* a1, Object* a2, int a3)
             }
         }
 
-        if (actionPointsLeft > 0) {
+        // TACTICS (companion_tactics): not to a hex in the player's line of
+        // fire.
+        if (actionPointsLeft > 0 && aiTacticsCompanionMoveEnd(a1, nullptr, &destination, actionPoints)) {
             reg_anim_begin(ANIMATION_REQUEST_RESERVED);
             animationRegisterMoveToTile(a1, destination, a1->elevation, actionPoints, 0);
             if (reg_anim_end() == 0) {
@@ -2715,6 +2720,15 @@ int _ai_move_steps_closer(Object* critter, Object* target, int actionPoints, boo
         toObject = target->tile == tile;
     }
 
+    // TACTICS (companion_tactics): a party member's walk doesn't end in the
+    // player's line of fire; with no other hex to go to it turns to its
+    // target and stays.
+    if (!toObject && !aiTacticsCompanionMoveEnd(critter, target, &tile, actionPoints)) {
+        animationRegisterRotateToTile(critter, target->tile);
+        reg_anim_end();
+        return 0;
+    }
+
     if (actionPoints >= critterGetStat(critter, STAT_MAXIMUM_ACTION_POINTS) / 2 && artCritterFrmIdShouldRun(FrmId(critter))) {
         if (toObject) {
             animationRegisterRunToObject(critter, target, actionPoints, 0);
@@ -3042,6 +3056,8 @@ int _ai_try_attack(Object* attacker, Object* defender)
     bool smart = aiSmartBehavior();
     bool looting = aiLootingCorpses();
     bool weaponSwitched = false;
+    bool enemyTactics = aiEnemyTactics(attacker);
+    bool companionTactics = aiCompanionTactics(attacker);
 
     int actionPoints = attacker->data.critter.combat.ap;
     int safeDistance = 0;
@@ -3223,8 +3239,11 @@ int _ai_try_attack(Object* attacker, Object* defender)
 
             if (weapon != nullptr) {
                 // 0x42ABD7.
+                // TACTICS (enemy_tactics): hand-to-hand attackers of one
+                // team go round their target, here and below.
                 if (!smart || !aiSmartMoveToAttackTile(attacker, defender, &hitMode)) {
-                    if (_ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
+                    if (!(enemyTactics && aiTacticsMoveToFlankTile(attacker, defender, weapon, hitMode))
+                        && _ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
                         return -1;
                     }
                 }
@@ -3232,7 +3251,8 @@ int _ai_try_attack(Object* attacker, Object* defender)
             } else {
                 if (_ai_switch_weapons(attacker, &hitMode, &weapon, defender) == -1 || weapon == nullptr) {
                     // NOTE: Uninline.
-                    if (_ai_move_closer(attacker, defender, taunt) == -1) {
+                    if (!(enemyTactics && aiTacticsMoveToFlankTile(attacker, defender, weapon, hitMode))
+                        && _ai_move_closer(attacker, defender, taunt) == -1) {
                         return -1;
                     }
                 }
@@ -3240,6 +3260,13 @@ int _ai_try_attack(Object* attacker, Object* defender)
             }
         } else if (reason == COMBAT_BAD_SHOT_AIM_BLOCKED) {
             // aim is blocked
+            // TACTICS (enemy_tactics): the nearest hex with a clear shot,
+            // not the first one on the way to the target.
+            if (enemyTactics && aiTacticsMoveToShootTile(attacker, defender, hitMode)) {
+                taunt = false;
+                continue;
+            }
+
             // 0x42AC55.
             if (!smart || !aiSmartMoveToShootTile(attacker, defender, &hitMode)) {
                 if (_ai_move_steps_closer(attacker, defender, attacker->data.critter.combat.ap, taunt) == -1) {
@@ -3248,6 +3275,27 @@ int _ai_try_attack(Object* attacker, Object* defender)
             }
             taunt = false;
         } else if (reason == COMBAT_BAD_SHOT_OK) {
+            // TACTICS (enemy_tactics): a critter with a gun doesn't shoot
+            // from a hex in line with a friend, or close to another gun of
+            // its team, when a better one is two steps away.
+            if (enemyTactics && aiTacticsSpreadOut(attacker, defender, hitMode)) {
+                continue;
+            }
+
+            // TACTICS (companion_tactics): a party member doesn't attack
+            // through the player's hex; it finds a clear line or another
+            // target.
+            if (companionTactics) {
+                int clearShot = aiTacticsCompanionClearShot(attacker, &defender, hitMode);
+                if (clearShot == AI_TACTICS_CLEAR_SHOT_HOLD) {
+                    return -1;
+                }
+
+                if (clearShot != AI_TACTICS_CLEAR_SHOT_NONE) {
+                    continue;
+                }
+            }
+
             int accuracy = _determine_to_hit(attacker, defender, HIT_LOCATION_UNCALLED, hitMode);
             if (safeDistance != 0) {
                 if (_ai_move_away(attacker, defender, safeDistance) == -1) {
@@ -3489,7 +3537,10 @@ int _cai_perform_distance_prefs(Object* a1, Object* a2)
     }
 
     int tile = a1->tile;
-    if (_cai_retargetTileFromFriendlyFire(a1, a2, &tile) == 0 && tile != a1->tile) {
+    // TACTICS (companion_tactics): not to a hex in the player's line of fire.
+    if (_cai_retargetTileFromFriendlyFire(a1, a2, &tile) == 0
+        && tile != a1->tile
+        && aiTacticsCompanionMoveEnd(a1, a2, &tile, a1->data.critter.combat.ap)) {
         reg_anim_begin(ANIMATION_REQUEST_RESERVED);
         animationRegisterMoveToTile(a1, tile, a1->elevation, a1->data.critter.combat.ap, 0);
         if (reg_anim_end() != 0) {
