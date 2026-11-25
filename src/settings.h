@@ -141,6 +141,10 @@ struct UISettings {
     // Extends AP bar to 16 dots instead of 10.
     bool extend_ap_bar = false;
 
+    // SFALL: ExpandWorldMap. 1 - the 890x720 world map window, 2 - the same,
+    // with town maps drawn for it (entrances are not moved).
+    int expand_world_map = 0;
+
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 

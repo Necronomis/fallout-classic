@@ -301,6 +301,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(auto_quick_save, clamp(0, 10));
     SETTING(enable_high_resolution_stencil);
     SETTING(extend_ap_bar);
+    SETTING_P(expand_world_map, clamp(0, 2));
     SETTING(expand_barter_window);
     SETTING_P(inventory_columns, clamp(1, 2));
     SETTING_P(loot_weight_indicator, clamp(0, 3));
