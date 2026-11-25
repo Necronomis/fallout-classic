@@ -13,6 +13,7 @@ void externalVariablesClear();
 Program* externalProcedureGetProgram(const char* identifier, int* addressPtr, int* argumentCountPtr);
 int externalProcedureCreate(Program* program, const char* identifier, int address, int argumentCount);
 void _exportClearAllVariables();
+void externalVariablesClearGlobal();
 
 } // namespace fallout
 

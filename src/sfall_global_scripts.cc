@@ -8,6 +8,7 @@
 
 #include "animation.h"
 #include "db.h"
+#include "export.h"
 #include "input.h"
 #include "platform_compat.h"
 #include "scripts.h"
@@ -223,6 +224,7 @@ void sfall_gl_scr_remove_all()
     }
 
     state->globalScripts.clear();
+    externalVariablesClearGlobal();
 }
 
 static bool sfall_gl_scr_can_execute_proc(Program* program, int proc)
