@@ -454,6 +454,12 @@ static void op_increment(Program* program)
     }
 }
 
+// apply_heaveho_fix
+static void op_apply_heaveho_fix(Program* program)
+{
+    perkApplyHeaveHoTweak();
+}
+
 static void op_sneak_success(Program* program)
 {
     programStackPushInteger(program, dudeIsSneaking() ? 1 : 0);
@@ -2753,6 +2759,7 @@ void sfallOpcodesInit()
 
     // 0x81cb - void set_pyromaniac_mod(int bonus)
     // 0x81cc - void apply_heaveho_fix()
+    interpreterRegisterOpcode(0x81CC, op_apply_heaveho_fix);
     // 0x81cd - void set_swiftlearner_mod(int bonus)
     // 0x81ce - void set_hp_per_level_mod(int mod)
 

@@ -438,10 +438,28 @@ static void perksLoadSfallData(Config* config)
     }
 }
 
+// SFALL: Set by apply_heaveho_fix.
+static bool gPerkHeaveHoTweak = false;
+
 // 0x4966B0 perk_reset
 void perksReset()
 {
     perkResetRanks();
+    gPerkHeaveHoTweak = false;
+}
+
+// SFALL: apply_heaveho_fix. Heave Ho! needs no Strength and adds six hexes a
+// rank to the throwing range instead of two points of Strength (see
+// `weaponGetRange`). It lasts until the game is reset, as in sfall.
+void perkApplyHeaveHoTweak()
+{
+    gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH] = 0;
+    gPerkHeaveHoTweak = true;
+}
+
+bool perkHasHeaveHoTweak()
+{
+    return gPerkHeaveHoTweak;
 }
 
 // 0x4966B8 perk_exit

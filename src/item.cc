@@ -1734,6 +1734,12 @@ int weaponGetRange(Object* critter, HitMode hitMode)
 
         if (weaponGetAttackTypeForHitMode(weapon, hitMode) == ATTACK_TYPE_THROW) {
             effectiveStrength = critterGetStat(critter, STAT_STRENGTH);
+
+            // SFALL: apply_heaveho_fix, for anyone who has the perk.
+            if (perkHasHeaveHoTweak()) {
+                return std::min(3 * effectiveStrength, range) + 6 * perkGetRank(critter, PERK_HEAVE_HO);
+            }
+
             if (critter == gDude || objectIsPartyMember(critter)) {
                 // SFALL: Fix for Heave Ho! increasing effective strength above
                 // 10.
