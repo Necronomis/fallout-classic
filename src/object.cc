@@ -2549,6 +2549,50 @@ Object* _obj_blocking_at(Object* excludeObj, int tile, MapElevation elev)
     return nullptr;
 }
 
+// `_obj_blocking_at` for path searches that pass through some objects: one
+// that [ignore] answers true for does not block.
+Object* objectBlockingAtExcept(Object* excludeObj, int tile, MapElevation elev, bool (*ignore)(Object* object))
+{
+    if (!hexGridTileIsValid(tile)) {
+        return nullptr;
+    }
+
+    ObjectListNode* objectListNode = gObjectListHeadByTile[tile];
+    while (objectListNode != nullptr) {
+        Object* obj = objectListNode->obj;
+        if (obj->elevation == elev) {
+            if ((obj->flags & OBJECT_HIDDEN) == OBJECT_NONE && (obj->flags & OBJECT_NO_BLOCK) == OBJECT_NONE && obj != excludeObj) {
+                ObjectType type = FrmId(obj).objectType();
+                if ((type == OBJ_TYPE_CRITTER || type == OBJ_TYPE_SCENERY || type == OBJ_TYPE_WALL) && !ignore(obj)) {
+                    return obj;
+                }
+            }
+        }
+        objectListNode = objectListNode->next;
+    }
+
+    for (Rotation rotation = ROTATION_FIRST; rotation < ROTATION_COUNT; rotation++) {
+        int neighboor = tileGetTileInDirection(tile, rotation, 1);
+        if (hexGridTileIsValid(neighboor)) {
+            objectListNode = gObjectListHeadByTile[neighboor];
+            while (objectListNode != nullptr) {
+                Object* obj = objectListNode->obj;
+                if ((obj->flags & OBJECT_MULTIHEX) != OBJECT_NONE && obj->elevation == elev) {
+                    if ((obj->flags & OBJECT_HIDDEN) == OBJECT_NONE && (obj->flags & OBJECT_NO_BLOCK) == OBJECT_NONE && obj != excludeObj) {
+                        ObjectType type = FrmId(obj).objectType();
+                        if ((type == OBJ_TYPE_CRITTER || type == OBJ_TYPE_SCENERY || type == OBJ_TYPE_WALL) && !ignore(obj)) {
+                            return obj;
+                        }
+                    }
+                }
+                objectListNode = objectListNode->next;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 // 0x48B930 obj_shoot_blocking_at
 Object* _obj_shoot_blocking_at(Object* excludeObj, int tile, MapElevation elev)
 {

@@ -209,6 +209,7 @@ namespace {
     constexpr char kSfallMisc[] = "Misc";
     constexpr char kSfallInterface[] = "Interface";
     constexpr char kSfallSound[] = "Sound";
+    constexpr char kSfallCombatAi[] = "CombatAI";
 
     struct SfallMigrationEntry {
         const char* sfallSection;
@@ -277,6 +278,18 @@ namespace {
         { kSfallMisc, "ComputeSpray_CenterDiv", CONTENT_CONFIG_COMBAT_SECTION, "burst_center_div", "3" },
         { kSfallMisc, "ComputeSpray_TargetMult", CONTENT_CONFIG_COMBAT_SECTION, "burst_target_mult", "1" },
         { kSfallMisc, "ComputeSpray_TargetDiv", CONTENT_CONFIG_COMBAT_SECTION, "burst_target_div", "2" },
+        // [combat_ai]
+        { kSfallCombatAi, "ItemPickUpFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "item_pickup_fix", "0" },
+        { kSfallCombatAi, "NPCSwitchingWeaponFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_switching_weapon_fix", "1" },
+        { kSfallCombatAi, "CheckBurstFriendlyFire", CONTENT_CONFIG_COMBAT_AI_SECTION, "check_burst_friendly_fire", "0" },
+        { kSfallCombatAi, "ReFindTargets", CONTENT_CONFIG_COMBAT_AI_SECTION, "refind_targets", "0" },
+        { kSfallCombatAi, "NPCAttackWhoFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_attack_who_fix", "0" },
+        { kSfallCombatAi, "NPCRunAwayMode", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_run_away_mode", "0" },
+        { kSfallCombatAi, "SmartBehavior", CONTENT_CONFIG_COMBAT_AI_SECTION, "smart_behavior", "0" },
+        { kSfallCombatAi, "DifficultyMode", CONTENT_CONFIG_COMBAT_AI_SECTION, "difficulty_mode", "1" },
+        { kSfallCombatAi, "TakeBetterWeapons", CONTENT_CONFIG_COMBAT_AI_SECTION, "take_better_weapons", "0" },
+        { kSfallCombatAi, "TryToFindTargets", CONTENT_CONFIG_COMBAT_AI_SECTION, "try_to_find_targets", "1" },
+        { kSfallCombatAi, "LootingCorpses", CONTENT_CONFIG_COMBAT_AI_SECTION, "looting_corpses", "0" },
         // [explosions]
         { kSfallMisc, "ExplosionsEmitLight", CONTENT_CONFIG_EXPLOSIONS_SECTION, "emit_light", "0" },
         { kSfallMisc, "Dynamite_DmgMax", CONTENT_CONFIG_EXPLOSIONS_SECTION, "dynamite_max", "50" },

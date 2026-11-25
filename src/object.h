@@ -75,6 +75,7 @@ Object* objectFindNextAtLocation();
 void objectGetRect(Object* obj, Rect* rect);
 bool _obj_occupied(int tile_num, MapElevation elev);
 Object* _obj_blocking_at(Object* excludeObj, int tile_num, MapElevation elev);
+Object* objectBlockingAtExcept(Object* excludeObj, int tile, MapElevation elev, bool (*ignore)(Object* object));
 Object* _obj_shoot_blocking_at(Object* excludeObj, int tile, MapElevation elev);
 Object* _obj_ai_blocking_at(Object* excludeObj, int tile, MapElevation elevation);
 int _obj_scroll_blocking_at(int tile_num, MapElevation elev);
