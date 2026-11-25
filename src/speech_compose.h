@@ -7,6 +7,10 @@ namespace fallout {
 // with values put between them (`Reply(mstr(361) + party_price + mstr(1361))`)
 // is spoken as one line when the head's speech folder has a COMPOSE.INI.
 
+// True when the talking head on screen has a COMPOSE.INI. Its message
+// pieces are then not spoken as they are read but with the reply they build.
+bool speechComposeHoldsPieces();
+
 // Notes a message piece the script read while the dialogue window is open.
 void speechComposeNotePiece(int messageListId, int messageId, const char* text);
 

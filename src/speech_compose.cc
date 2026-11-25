@@ -5,13 +5,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
+#include "art.h"
+#include "audio.h"
 #include "config.h"
 #include "critter.h"
 #include "db.h"
 #include "debug.h"
+#include "game_dialog.h"
+#include "game_sound.h"
+#include "lips.h"
 #include "object.h"
 #include "platform_compat.h"
 #include "proto_types.h"
@@ -22,6 +28,15 @@
 namespace fallout {
 
 namespace {
+
+// The format a composed line is joined in: what the speech pipeline writes,
+// and the rate the lip markers of Interplay's speech count in.
+constexpr int kComposeSampleRate = 22050;
+
+// Each join overlaps the parts by this much, fading one out and the next in.
+constexpr int kCrossfadeSamples = kComposeSampleRate / 100;
+
+constexpr const char* kSpeechExtensions[] = { "WAV", "OGG", "ACM" };
 
 struct ReplyPiece {
     int messageListId;
@@ -37,12 +52,22 @@ struct ComposePart {
     std::string what;
 };
 
+struct DecodedPart {
+    std::vector<short> samples;
+    std::vector<unsigned char> phonemes;
+    // Positions in bytes of `samples`, phonemes.size() + 1 of them.
+    std::vector<int> positions;
+};
+
 // Pieces read since the last reply was set, in the order the script read
 // them. Only the dialogue window's lines are noted: floats are not voiced.
 std::vector<ReplyPiece> gNotedPieces;
 
 // The pieces noted when the script set the current text reply.
 std::vector<ReplyPiece> gReplyPieces;
+
+std::string gHeldHeadName;
+bool gHeldHeadHasCompose = false;
 
 const char* kOnes[] = {
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -397,7 +422,177 @@ private:
     const std::vector<ReplyPiece>& pieces;
 };
 
+bool readLip(const char* path, DecodedPart* part)
+{
+    File* stream = fileOpen(path, "rb");
+    if (stream == nullptr) {
+        return false;
+    }
+
+    int header[8];
+    char name[8];
+    char extension[4];
+    bool ok = fileReadInt32List(stream, header, 8) == 0
+        && header[0] == 2
+        && fileReadFixedLengthString(stream, name, 8) == 0
+        && fileReadFixedLengthString(stream, extension, 4) == 0;
+
+    int phonemeCount = ok ? header[5] : 0;
+    int markerCount = ok ? header[7] : 0;
+    ok = ok && phonemeCount > 0 && markerCount > 1 && phonemeCount <= 100000 && markerCount <= 100001;
+
+    std::vector<unsigned char> phonemes(ok ? phonemeCount : 0);
+    for (int index = 0; ok && index < phonemeCount; index++) {
+        ok = fileReadUInt8(stream, &(phonemes[index])) == 0;
+    }
+
+    std::vector<int> positions;
+    for (int index = 0; ok && index < markerCount; index++) {
+        int marker;
+        int position;
+        ok = fileReadInt32(stream, &marker) == 0 && fileReadInt32(stream, &position) == 0;
+        positions.push_back(position);
+    }
+
+    fileClose(stream);
+    if (!ok) {
+        return false;
+    }
+
+    // Phoneme i shows from marker i to marker i + 1, as lipsTicker plays it.
+    int shown = std::min(phonemeCount, markerCount - 1);
+    part->phonemes.assign(phonemes.begin(), phonemes.begin() + shown);
+    positions.resize(shown + 1);
+    part->positions = positions;
+    return true;
+}
+
+// Decodes a recording through the engine's audio layer (WAV, OGG, ACM) into
+// 22050 Hz mono 16-bit. Other rates are resampled linearly and stereo is
+// averaged; the factor the length changed by is returned for the markers.
+bool decodeAudio(const char* path, DecodedPart* part, double* scalePtr)
+{
+    AudioFileInfo info = { 1, kComposeSampleRate, 16 };
+    bool memoryBacked = true;
+    int handle = audioOpen(path, &info, &memoryBacked);
+    if (handle == -1) {
+        return false;
+    }
+
+    long size = audioGetSize(handle);
+    std::vector<unsigned char> bytes(size > 0 ? size : 0);
+    int read = size > 0 ? audioRead(handle, bytes.data(), static_cast<unsigned int>(size)) : 0;
+    audioClose(handle);
+
+    if (info.bitsPerSample != 16 || info.sampleRate <= 0 || (info.channels != 1 && info.channels != 2) || read <= 0) {
+        return false;
+    }
+
+    int channels = info.channels;
+    size_t frames = static_cast<size_t>(read) / (2 * channels);
+    std::vector<short> mono(frames);
+    for (size_t frame = 0; frame < frames; frame++) {
+        int sum = 0;
+        for (int channel = 0; channel < channels; channel++) {
+            short sample;
+            memcpy(&sample, bytes.data() + (frame * channels + channel) * 2, 2);
+            sum += sample;
+        }
+        mono[frame] = static_cast<short>(sum / channels);
+    }
+
+    if (info.sampleRate == kComposeSampleRate) {
+        part->samples = std::move(mono);
+    } else {
+        size_t outFrames = static_cast<size_t>(static_cast<double>(frames) * kComposeSampleRate / info.sampleRate + 0.5);
+        part->samples.resize(outFrames);
+        double step = static_cast<double>(info.sampleRate) / kComposeSampleRate;
+        for (size_t index = 0; index < outFrames; index++) {
+            double source = index * step;
+            size_t left = static_cast<size_t>(source);
+            if (left + 1 >= frames) {
+                part->samples[index] = frames > 0 ? mono[frames - 1] : 0;
+            } else {
+                double t = source - left;
+                part->samples[index] = static_cast<short>(mono[left] * (1.0 - t) + mono[left + 1] * t);
+            }
+        }
+    }
+
+    *scalePtr = static_cast<double>(part->samples.size() * 2) / read;
+    return !part->samples.empty();
+}
+
+bool loadPart(const char* headName, const ComposePart& composePart, int index, DecodedPart* part)
+{
+    char base[COMPAT_MAX_PATH];
+    snprintf(base, sizeof(base), "SOUND\\SPEECH\\%s\\%s", headName, composePart.clip.c_str());
+
+    char audioPath[COMPAT_MAX_PATH + 8];
+    bool found = false;
+    for (const char* extension : kSpeechExtensions) {
+        snprintf(audioPath, sizeof(audioPath), "%s.%s", base, extension);
+        int fileSize;
+        if (dbGetFileSize(audioPath, &fileSize) == 0) {
+            found = true;
+            break;
+        }
+    }
+
+    char lipPath[COMPAT_MAX_PATH + 8];
+    snprintf(lipPath, sizeof(lipPath), "%s.LIP", base);
+
+    if (!found) {
+        composeLog("speech_compose: %s has no recording %s\n", composePart.what.c_str(), base);
+        return false;
+    }
+
+    double scale = 1.0;
+    if (!decodeAudio(audioPath, part, &scale)) {
+        composeLog("speech_compose: could not decode %s\n", audioPath);
+        return false;
+    }
+
+    if (!readLip(lipPath, part)) {
+        composeLog("speech_compose: %s has no usable %s\n", composePart.what.c_str(), lipPath);
+        return false;
+    }
+
+    int end = static_cast<int>(part->samples.size() * 2);
+    for (int& position : part->positions) {
+        position = std::min(end, static_cast<int>(position * scale + 0.5) & ~1);
+    }
+    part->positions.back() = end;
+
+    if (settings.sound.debug) {
+        debugPrint("speech_compose: part %d %s: %s, %d bytes, %d phonemes\n",
+            index,
+            composePart.what.c_str(),
+            audioPath,
+            end,
+            static_cast<int>(part->phonemes.size()));
+    }
+
+    return true;
+}
+
 } // namespace
+
+bool speechComposeHoldsPieces()
+{
+    char headName[16];
+    if (!gGameDialogHeadFrmId.valid() || artCopyFileName(gGameDialogHeadFrmId, headName) == -1) {
+        return false;
+    }
+
+    if (gHeldHeadName != headName) {
+        char path[COMPAT_MAX_PATH];
+        gHeldHeadName = headName;
+        gHeldHeadHasCompose = composeIniPath(headName, path, sizeof(path));
+    }
+
+    return gHeldHeadHasCompose;
+}
 
 void speechComposeNotePiece(int messageListId, int messageId, const char* text)
 {
@@ -469,10 +664,14 @@ bool speechComposeSpeakReply(const char* replyText, const char* headName)
 
     bool planned = false;
     std::vector<ComposePart> parts;
+    const ReplyPiece* onlyPiece = nullptr;
+    int pieceParts = 0;
     if (configRead(&config, path, true)) {
         Composer composer(&config, pieces);
         planned = composer.plan(replyText);
         parts = composer.parts;
+        onlyPiece = composer.onlyPiece;
+        pieceParts = composer.pieceParts;
     }
     configFree(&config);
 
@@ -481,13 +680,69 @@ bool speechComposeSpeakReply(const char* replyText, const char* headName)
         return false;
     }
 
-    if (settings.sound.debug) {
-        for (const ComposePart& part : parts) {
-            debugPrint("speech_compose: part %s: %s\n", part.what.c_str(), part.clip.c_str());
+    if (parts.empty()) {
+        return false;
+    }
+
+    // A reply that is one recorded piece and nothing said besides it plays
+    // that piece as it would have been played when it was read.
+    if (parts.size() == 1 && pieceParts == 1) {
+        gameDialogStartLips(onlyPiece->audio.c_str());
+        return false;
+    }
+
+    std::vector<DecodedPart> decoded(parts.size());
+    for (size_t index = 0; index < parts.size(); index++) {
+        if (!loadPart(headName, parts[index], static_cast<int>(index), &(decoded[index]))) {
+            composeLog("speech_compose: the reply stays text: \"%s\"\n", replyText);
+            return false;
         }
     }
 
-    return false;
+    std::vector<short> samples;
+    std::vector<unsigned char> phonemes;
+    std::vector<SpeechMarker> markers;
+    for (DecodedPart& part : decoded) {
+        size_t overlap = 0;
+        if (!samples.empty()) {
+            overlap = std::min<size_t>(kCrossfadeSamples, std::min(samples.size(), part.samples.size()) / 2);
+        }
+
+        size_t start = samples.size() - overlap;
+        for (size_t index = 0; index < overlap; index++) {
+            double t = static_cast<double>(index + 1) / (overlap + 1);
+            samples[start + index] = static_cast<short>(samples[start + index] * (1.0 - t) + part.samples[index] * t);
+        }
+        samples.insert(samples.end(), part.samples.begin() + overlap, part.samples.end());
+
+        int offset = static_cast<int>(start * 2);
+        for (size_t index = 0; index < part.phonemes.size(); index++) {
+            int position = part.positions[index] + offset;
+            if (!markers.empty() && position < markers.back().position) {
+                position = markers.back().position;
+            }
+            phonemes.push_back(part.phonemes[index]);
+            markers.push_back({ 1, position });
+        }
+    }
+
+    int audioSize = static_cast<int>(samples.size() * 2);
+    markers.push_back({ 1, audioSize });
+
+    if (lipsLoadComposed(headName, "COMPOSED", phonemes.data(), static_cast<int>(phonemes.size()), markers.data(), static_cast<int>(markers.size()), reinterpret_cast<unsigned char*>(samples.data()), audioSize, kComposeSampleRate) == -1
+        || lipsStart() == -1) {
+        lipsFree();
+        return false;
+    }
+
+    if (settings.sound.debug) {
+        debugPrint("speech_compose: speaking %d parts as one line, %d bytes, %d phonemes\n",
+            static_cast<int>(parts.size()),
+            audioSize,
+            static_cast<int>(phonemes.size()));
+    }
+
+    return true;
 }
 
 } // namespace fallout
