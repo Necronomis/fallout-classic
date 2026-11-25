@@ -253,6 +253,11 @@ public:
     // numReturnValues will only increase if current script called this more times than the last one.
     void addReturnValueFromScript(Program* program, ProgramValue value);
 
+    // Names, for each return value, the argument it stands for. With the
+    // content setting misc.hook_returns_feed_args, what one hook script returns
+    // is what the next one is handed.
+    void setReturnArgs(std::initializer_list<int> argIndexes);
+
     void call();
 
     ProgramValue getNextArgFromScript(Program* program);
@@ -283,6 +288,9 @@ private:
 
     int _scriptArgs = 0;
     int _scriptRetVals = 0;
+
+    int _returnArgs[HOOKS_MAX_RETURN_VALUES] = {};
+    int _numReturnArgs = 0;
 };
 
 struct BarterPriceContext {
