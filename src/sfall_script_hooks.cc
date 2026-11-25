@@ -831,6 +831,33 @@ void scriptHooks_CarTravel(int* speedPtr, int* fuelUsedPtr)
 }
 
 /*
+Runs before a weapon sound effect is played or queued, to name its file.
+
+int     arg0 - effect type: 0 ready/reload, 1 attack, 2 out of ammo, 3 flying, 4 hit
+Item    arg1 - the weapon
+int     arg2 - attack type (ATKTYPE_*)
+Obj     arg3 - the target (can be 0)
+
+String  ret0 - the sound effect file name, without extension
+*/
+bool scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode, Object* target, char* fileName, size_t fileNameSize)
+{
+    if (scriptHooks[HOOK_BUILDSFXWEAPON].empty()) {
+        return false;
+    }
+
+    ScriptHookCall hook(HOOK_BUILDSFXWEAPON, 1, { effectType, weapon, hitMode, target });
+    hook.call();
+
+    if (hook.numReturnValues() <= 0 || !hook.getReturnValueAt(0).isString()) {
+        return false;
+    }
+
+    snprintf(fileName, fileNameSize, "%s", hook.getReturnValueAt(0).asString());
+    return true;
+}
+
+/*
 Runs when a game event rolls for success or failure.
 
 int     arg0 - event type: 1 attack, 2 bullet of a burst, 3 skill, 4 Repair, 5 Doctor, 6 Steal (thief), 7 Steal (the target catching the thief)
