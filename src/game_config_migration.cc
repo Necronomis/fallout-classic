@@ -304,6 +304,7 @@ namespace {
         { kSfallMisc, "AutoMoveToAttack", CONTENT_CONFIG_COMBAT_SECTION, "auto_move_to_attack", "0" },
         { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
         { kSfallMisc, "ReloadReserve", CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", "-1" },
+        { kSfallMisc, "FullItemDescInBarter", CONTENT_CONFIG_ITEMS_SECTION, "full_item_desc_in_barter", "0" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
         { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallInterface, "TravelMarkerStyles", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", "" },
