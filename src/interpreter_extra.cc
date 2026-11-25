@@ -45,6 +45,7 @@
 #include "sfall_opcodes.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
+#include "speech_compose.h"
 #include "stat.h"
 #include "svga.h"
 #include "text_object.h"
@@ -3136,12 +3137,18 @@ static void opGetMessageString(Program* program)
         speaker = script->owner;
     }
 
+    // CE: a head with a COMPOSE.INI speaks the pieces with the reply they
+    // build (speech_compose.cc), so that the last one read does not play alone.
+    int shouldStartSpeech = gameDialogWindowActive() && speechComposeHoldsPieces() ? 0 : 1;
+
     char* string;
     if (messageIndex >= 0) {
-        string = _scr_get_msg_str_speech(messageListIndex, messageIndex, 1, speaker);
+        string = _scr_get_msg_str_speech(messageListIndex, messageIndex, shouldStartSpeech, speaker);
         if (string == nullptr) {
             debugPrint("\nError: No message file EXISTS!: index %d, line %d", messageListIndex, messageIndex);
             string = errStr;
+        } else if (gameDialogWindowActive()) {
+            speechComposeNotePiece(messageListIndex, messageIndex, string);
         }
     } else {
         string = errStr;

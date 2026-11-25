@@ -3327,6 +3327,42 @@ char* _scr_get_msg_str_speech(int messageListId, int messageId, int shouldStartS
     return messageListItem.text;
 }
 
+bool scriptsGetMessageSpeech(int messageListId, int messageId, const char** audioPtr, int* flagsPtr)
+{
+    if (messageListId <= 0) {
+        return false;
+    }
+
+    MessageList* messageList;
+    if (scriptsGetMessageList(messageListId, &messageList) == -1) {
+        return false;
+    }
+
+    MessageListItem messageListItem;
+    messageListItem.num = messageId;
+    if (!messageListGetItem(messageList, &messageListItem)) {
+        return false;
+    }
+
+    *audioPtr = messageListItem.audio;
+    *flagsPtr = messageListItem.flags;
+    return true;
+}
+
+int scriptsGetMessageListName(int messageListId, char* name, size_t size)
+{
+    if (scriptsGetFileName((messageListId - 1) & 0xFFFFFF, name, size) == -1) {
+        return -1;
+    }
+
+    char* pch = strrchr(name, '.');
+    if (pch != nullptr) {
+        *pch = '\0';
+    }
+
+    return 0;
+}
+
 // 0x4A6D64
 int scriptGetLocalVar(int sid, int variable, ProgramValue& value)
 {

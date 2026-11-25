@@ -82,6 +82,7 @@ extern LipsData gLipsData;
 void lipsTicker();
 int lipsStart();
 int lipsLoad(const char* audioFileName, const char* headFileName);
+int lipsLoadComposed(const char* headFileName, const char* name, const unsigned char* phonemes, int phonemeCount, const SpeechMarker* markers, int markerCount, const unsigned char* audio, int audioSize, int sampleRate);
 int lipsFree();
 
 } // namespace fallout

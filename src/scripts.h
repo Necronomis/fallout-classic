@@ -362,6 +362,8 @@ void scriptsExecMapUpdateScripts(ScriptProc proc);
 void scriptsExecMapExitProc();
 char* _scr_get_msg_str(int messageListId, int messageId);
 char* _scr_get_msg_str_speech(int messageListId, int messageId, int shouldStartSpeech, Object* speaker = nullptr);
+bool scriptsGetMessageSpeech(int messageListId, int messageId, const char** audioPtr, int* flagsPtr);
+int scriptsGetMessageListName(int messageListId, char* name, size_t size);
 int scriptGetLocalVar(int sid, int var, ProgramValue& value);
 int scriptSetLocalVar(int sid, int var, ProgramValue& value);
 bool _scr_end_combat();
