@@ -36,6 +36,7 @@ void aiSmartForgetCombat();
 void aiSmartDeleteCritter(Object* critter);
 void aiSmartNoteAttack(Object* attacker, Object* defender);
 int aiSmartAttackerBonusAp();
+Object* aiSmartLastTarget(Object* critter);
 
 void aiSmartCombatAi(Object* critter, Object* target);
 Object* aiSmartDangerSource(Object* critter, int type);

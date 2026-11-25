@@ -163,6 +163,11 @@ static Object* aiLastTarget(Object* critter)
     return it != gLastTargets.end() ? it->second : nullptr;
 }
 
+Object* aiSmartLastTarget(Object* critter)
+{
+    return aiLastTarget(critter);
+}
+
 static bool aiIsDead(Object* critter)
 {
     return (critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE;
@@ -327,6 +332,11 @@ static void aiAfterMove(Object* critter)
 
 static int aiMoveToTile(Object* critter, int tile, int distance)
 {
+    // TACTICS (companion_tactics): not to a hex in the player's line of fire.
+    if (!aiTacticsCompanionMoveEnd(critter, nullptr, &tile, distance)) {
+        return -1;
+    }
+
     reg_anim_begin(ANIMATION_REQUEST_RESERVED);
     animationRegisterMoveToTile(critter, tile, critter->elevation, distance, -1);
     int rc = reg_anim_end();
@@ -338,6 +348,11 @@ static int aiMoveToTile(Object* critter, int tile, int distance)
 
 static int aiRunToTile(Object* critter, int tile, int distance)
 {
+    // TACTICS (companion_tactics): not to a hex in the player's line of fire.
+    if (!aiTacticsCompanionMoveEnd(critter, nullptr, &tile, distance)) {
+        return -1;
+    }
+
     reg_anim_begin(ANIMATION_REQUEST_RESERVED);
     animationRegisterRunToTile(critter, tile, critter->elevation, distance, -1);
     int rc = reg_anim_end();
@@ -2579,6 +2594,13 @@ static void aiSmartTurn(Object* source, Object* target)
         combatData->maneuver &= ~(CRITTER_MANUEVER_FLEEING | CRITTER_MANEUVER_RETARGET);
         combatData->whoHitMe = nullptr;
         target = nullptr;
+    }
+
+    // TACTICS (companion_tactics): a party member heals the player, and
+    // steps out of the player's line of fire, before anything else.
+    if (gAttacker.inDudeParty) {
+        aiTacticsHealPlayer(source);
+        aiTacticsCompanionStepOffLine(source);
     }
 
     bool enemyTactics = aiEnemyTactics(source);

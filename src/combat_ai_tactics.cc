@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
 
 #include "animation.h"
@@ -18,10 +19,15 @@
 #include "map_defs.h"
 #include "object.h"
 #include "party_member.h"
+#include "proto_instance.h"
 #include "stat.h"
 #include "tile.h"
 
 namespace fallout {
+
+// Action points an NPC pays to use a drug (the engine's cost, see
+// `_ai_check_drugs`).
+static constexpr int kUseItemActionPoints = 2;
 
 // How far a critter with a gun steps aside to get out of a friend's line, and
 // how far from another gun it likes to stand.
@@ -43,6 +49,11 @@ static Object* gSpreadCritter = nullptr;
 static Object* gSpreadTarget = nullptr;
 static int gSpreadTile = -1;
 
+// The combat round in which a party member healed the player, and the round
+// each party member last had its turn in.
+static int gHealRound = -1;
+static std::unordered_map<Object*, int> gTurnRounds;
+
 static std::vector<int>* gLineTiles = nullptr;
 
 bool aiEnemyTactics(Object* critter)
@@ -52,15 +63,27 @@ bool aiEnemyTactics(Object* critter)
         && !objectIsPartyMember(critter);
 }
 
+bool aiCompanionTactics(Object* critter)
+{
+    return critter != gDude
+        && aiSmartBehavior()
+        && aiContentSetting("companion_tactics", 0) > 0
+        && objectIsPartyMember(critter);
+}
+
 void aiTacticsForgetCombat()
 {
     gSpreadCritter = nullptr;
     gSpreadTarget = nullptr;
     gSpreadTile = -1;
+    gHealRound = -1;
+    gTurnRounds.clear();
 }
 
 void aiTacticsDeleteCritter(Object* critter)
 {
+    gTurnRounds.erase(critter);
+
     if (gSpreadCritter == critter || gSpreadTarget == critter) {
         gSpreadCritter = nullptr;
         gSpreadTarget = nullptr;
@@ -73,6 +96,10 @@ void aiTacticsBeginTurn(Object* critter)
     gSpreadCritter = critter;
     gSpreadTarget = nullptr;
     gSpreadTile = -1;
+
+    if (aiCompanionTactics(critter)) {
+        gTurnRounds[critter] = _combatNumTurns;
+    }
 }
 
 static bool tacticsIsDead(Object* critter)
@@ -668,6 +695,454 @@ bool aiTacticsSpreadOut(Object* attacker, Object* defender, HitMode hitMode)
     }
 
     gSpreadTile = attacker->tile;
+    return true;
+}
+
+// --- companion_tactics ---
+
+// Whether [critter] is fighting the player's side: one of its team is after
+// one of the player's team, or one of the player's team is after one of its.
+static bool tacticsIsHostileToPlayer(Object* critter, Object** combatants, int count)
+{
+    int playerTeam = gDude->data.critter.combat.team;
+    int team = critter->data.critter.combat.team;
+    if (team == playerTeam || tacticsIsDead(critter)) {
+        return false;
+    }
+
+    for (int index = 0; index < count; index++) {
+        Object* other = combatants[index];
+        Object* whoHitMe = other->data.critter.combat.whoHitMe;
+        if (whoHitMe == nullptr) {
+            continue;
+        }
+
+        int otherTeam = other->data.critter.combat.team;
+        int whoHitMeTeam = whoHitMe->data.critter.combat.team;
+        if ((otherTeam == team && whoHitMeTeam == playerTeam) || (otherTeam == playerTeam && whoHitMeTeam == team)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// The player's line of fire: the hexes between the player and the critter
+// the player last attacked in this combat; while that is nobody alive, the
+// hexes between the player and every hostile the player has a clear line to
+// within sight.
+static void tacticsPlayerFireTiles(std::vector<int>& tiles)
+{
+    tiles.clear();
+
+    Object* target = aiSmartLastTarget(gDude);
+    if (target != nullptr && !tacticsIsDead(target) && target->elevation == gDude->elevation) {
+        tacticsAddLine(gDude->tile, target->tile, tiles);
+        return;
+    }
+
+    int sight = critterGetStat(gDude, STAT_PERCEPTION) * 5;
+
+    Object** combatants;
+    int count = combatGetCombatants(&combatants);
+    for (int index = 0; index < count; index++) {
+        Object* critter = combatants[index];
+        if (critter->elevation == gDude->elevation
+            && tacticsIsHostileToPlayer(critter, combatants, count)
+            && objectGetDistanceBetween(gDude, critter) <= sight
+            && !_combat_is_shot_blocked(gDude, gDude->tile, critter->tile, critter, nullptr)) {
+            tacticsAddLine(gDude->tile, critter->tile, tiles);
+        }
+    }
+}
+
+// Out of the line of fire, for every walk of a party member: when the walk
+// to [tilePtr] with [actionPoints] would end in the player's line of fire,
+// it is turned to a free hex beside that end which is no further from
+// [target], or cut short. False when the party member should stay where it
+// is.
+bool aiTacticsCompanionMoveEnd(Object* critter, Object* target, int* tilePtr, int actionPoints)
+{
+    if (!aiCompanionTactics(critter)) {
+        return true;
+    }
+
+    std::vector<int> fireTiles;
+    tacticsPlayerFireTiles(fireTiles);
+    if (fireTiles.empty()) {
+        return true;
+    }
+
+    unsigned char rotations[kPathfinderMaxPathLength];
+    int pathLength = _make_path(critter, critter->tile, *tilePtr, rotations, 0);
+    if (pathLength == 0) {
+        return true;
+    }
+
+    // As the engine walks it: up to an occupied hex, never onto it, and
+    // then no further than asked.
+    int steps = pathLength;
+    if (_obj_blocking_at(critter, *tilePtr, critter->elevation) != nullptr) {
+        steps = std::min(steps - 1, actionPoints);
+    }
+    steps = std::min(steps, tacticsMoveSteps(critter, critter->data.critter.combat.ap));
+    if (steps <= 0) {
+        return true;
+    }
+
+    std::vector<int> path;
+    int endTile = critter->tile;
+    for (int index = 0; index < steps; index++) {
+        endTile = tileGetTileInDirection(endTile, static_cast<Rotation>(rotations[index]), 1);
+        path.push_back(endTile);
+    }
+
+    if (!tacticsContains(fireTiles, endTile)) {
+        return true;
+    }
+
+    std::vector<int> candidates;
+    for (int rotation = 0; rotation < ROTATION_COUNT; rotation++) {
+        candidates.push_back(tileGetTileInDirection(endTile, static_cast<Rotation>(rotation), 1));
+        if (target != nullptr) {
+            candidates.push_back(tileGetTileInDirection(target->tile, static_cast<Rotation>(rotation), 1));
+        }
+    }
+
+    int endDistance = target != nullptr ? tileDistanceBetween(endTile, target->tile) : 0;
+    int bestTile = -1;
+    int bestDistance = 0;
+    int bestLength = 0;
+
+    for (int tile : candidates) {
+        if (tacticsContains(fireTiles, tile) || _obj_blocking_at(critter, tile, critter->elevation) != nullptr) {
+            continue;
+        }
+
+        int distance = target != nullptr ? tileDistanceBetween(tile, target->tile) : 0;
+        if (distance > endDistance) {
+            continue;
+        }
+
+        int length = _make_path(critter, critter->tile, tile, nullptr, 0);
+        if (length == 0 || length > steps) {
+            continue;
+        }
+
+        if (bestTile == -1 || distance < bestDistance || (distance == bestDistance && length < bestLength)) {
+            bestTile = tile;
+            bestDistance = distance;
+            bestLength = length;
+        }
+    }
+
+    if (bestTile == -1) {
+        for (int index = steps - 2; index >= 0; index--) {
+            if (!tacticsContains(fireTiles, path[index])) {
+                bestTile = path[index];
+                break;
+            }
+        }
+    }
+
+    if (bestTile == -1) {
+        debugPrint("\n[AI] Tactics: %s stays out of the player's line of fire", critterGetName(critter));
+        return false;
+    }
+
+    debugPrint("\n[AI] Tactics: %s goes to tile %d, not %d in the player's line of fire", critterGetName(critter), bestTile, endTile);
+    *tilePtr = bestTile;
+    return true;
+}
+
+// A party member that begins its turn in the player's line of fire first
+// steps to a free hex beside it that is out of it.
+void aiTacticsCompanionStepOffLine(Object* critter)
+{
+    if (!aiCompanionTactics(critter) || aiGetDistance(critter) == DISTANCE_STAY) {
+        return;
+    }
+
+    if (tacticsMoveSteps(critter, critter->data.critter.combat.ap) < 1) {
+        return;
+    }
+
+    std::vector<int> fireTiles;
+    tacticsPlayerFireTiles(fireTiles);
+    if (!tacticsContains(fireTiles, critter->tile)) {
+        return;
+    }
+
+    // Sideways before backwards or forwards along the line.
+    int along = tileGetRotationTo(gDude->tile, critter->tile);
+    for (int turn : { 1, 5, 2, 4, 0, 3 }) {
+        int tile = tileGetTileInDirection(critter->tile, static_cast<Rotation>((along + turn) % ROTATION_COUNT), 1);
+        if (tacticsContains(fireTiles, tile) || _obj_blocking_at(critter, tile, critter->elevation) != nullptr) {
+            continue;
+        }
+
+        if (_make_path(critter, critter->tile, tile, nullptr, 0) != 1) {
+            continue;
+        }
+
+        debugPrint("\n[AI] Tactics: %s steps out of the player's line of fire to tile %d", critterGetName(critter), tile);
+        tacticsWalkTo(critter, tile, 1);
+        return;
+    }
+}
+
+// Whether a shot of [attacker] from [tile] at [defender] is one a party
+// member may make: in range, not blocked and not through the player's hex.
+static bool tacticsCompanionShotIsClear(Object* attacker, int tile, Object* defender, int range)
+{
+    return objectGetDistanceBetweenTiles(attacker, tile, defender, defender->tile) <= range
+        && !_combat_is_shot_blocked(attacker, tile, defender->tile, defender, nullptr)
+        && !tacticsOnLine(tile, defender->tile, gDude->tile);
+}
+
+// No shot through the player: a party member whose line of fire to
+// [defenderPtr] passes through the player's hex walks to the nearest hex with
+// a clear line that leaves it the action points for the attack; failing
+// that it takes another hostile it has a clear line to, picked by its
+// "attack who" setting; failing that it doesn't attack.
+int aiTacticsCompanionClearShot(Object* attacker, Object** defenderPtr, HitMode hitMode)
+{
+    Object* defender = *defenderPtr;
+    if (attacker->elevation != gDude->elevation
+        || objectGetDistanceBetween(attacker, defender) <= 1
+        || !tacticsOnLine(attacker->tile, defender->tile, gDude->tile)) {
+        return AI_TACTICS_CLEAR_SHOT_NONE;
+    }
+
+    int range = weaponGetRange(attacker, hitMode);
+    int cost = weaponGetActionPointCost(attacker, hitMode, false);
+    DistanceMode distanceMode = aiGetDistance(attacker);
+
+    if (distanceMode != DISTANCE_STAY) {
+        int maxSteps = std::min(tacticsMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
+        int keepClose = std::max(objectGetDistanceBetween(attacker, gDude), 5);
+
+        std::vector<int> fireTiles;
+        tacticsPlayerFireTiles(fireTiles);
+
+        std::vector<TacticsTile> tiles;
+        tacticsTilesAround(attacker->tile, maxSteps, tiles);
+
+        int bestTile = -1;
+        int bestLength = maxSteps + 1;
+        int paths = 0;
+
+        for (const TacticsTile& candidate : tiles) {
+            if (candidate.distance >= bestLength || paths >= kSearchPaths) {
+                break;
+            }
+
+            int tile = candidate.tile;
+            if (tacticsContains(fireTiles, tile) || _obj_blocking_at(attacker, tile, attacker->elevation) != nullptr) {
+                continue;
+            }
+
+            if (distanceMode == DISTANCE_STAY_CLOSE && tileDistanceBetween(tile, gDude->tile) > keepClose) {
+                continue;
+            }
+
+            if (!tacticsCompanionShotIsClear(attacker, tile, defender, range)) {
+                continue;
+            }
+
+            paths++;
+            int pathLength = _make_path(attacker, attacker->tile, tile, nullptr, 0);
+            if (pathLength != 0 && pathLength < bestLength) {
+                bestTile = tile;
+                bestLength = pathLength;
+            }
+        }
+
+        if (bestTile != -1) {
+            debugPrint("\n[AI] Tactics: %s won't shoot through the player, moves to tile %d (%d steps)", critterGetName(attacker), bestTile, bestLength);
+            if (tacticsWalkTo(attacker, bestTile, bestLength)) {
+                return AI_TACTICS_CLEAR_SHOT_MOVED;
+            }
+        }
+    }
+
+    std::vector<Object*> targets;
+    Object** combatants;
+    int count = combatGetCombatants(&combatants);
+    for (int index = 0; index < count; index++) {
+        Object* critter = combatants[index];
+        if (critter != defender
+            && critter->elevation == attacker->elevation
+            && tacticsIsHostileToPlayer(critter, combatants, count)
+            && tacticsCompanionShotIsClear(attacker, attacker->tile, critter, range)) {
+            targets.push_back(critter);
+        }
+    }
+
+    if (targets.empty()) {
+        debugPrint("\n[AI] Tactics: %s won't shoot through the player, holds its fire", critterGetName(attacker));
+        return AI_TACTICS_CLEAR_SHOT_HOLD;
+    }
+
+    switch (aiGetAttackWho(attacker)) {
+    case ATTACK_WHO_STRONGEST:
+        _ai_sort_list_strength(targets.data(), static_cast<int>(targets.size()));
+        break;
+    case ATTACK_WHO_WEAKEST:
+        _ai_sort_list_weakness(targets.data(), static_cast<int>(targets.size()));
+        break;
+    default:
+        _ai_sort_list_distance(targets.data(), static_cast<int>(targets.size()), attacker);
+        break;
+    }
+
+    debugPrint("\n[AI] Tactics: %s won't shoot through the player, attacks %s instead", critterGetName(attacker), critterGetName(targets[0]));
+    *defenderPtr = targets[0];
+    return AI_TACTICS_CLEAR_SHOT_NEW_TARGET;
+}
+
+// The first healing item [critter] carries.
+static Object* tacticsHealingItem(Object* critter)
+{
+    int index = -1;
+    while (true) {
+        Object* drug = inventoryFindByType(critter, ITEM_TYPE_DRUG, &index);
+        if (drug == nullptr) {
+            return nullptr;
+        }
+
+        if (itemIsHealing(drug)) {
+            return drug;
+        }
+    }
+}
+
+// Steps from [critter] to the nearest free hex beside the player that is out
+// of the line of fire: 0 standing beside the player, -1 with no way.
+static int tacticsStepsToPlayer(Object* critter, const std::vector<int>& fireTiles, int* tilePtr)
+{
+    if (objectGetDistanceBetween(critter, gDude) <= 1) {
+        *tilePtr = critter->tile;
+        return 0;
+    }
+
+    int steps = -1;
+    for (int rotation = 0; rotation < ROTATION_COUNT; rotation++) {
+        int tile = tileGetTileInDirection(gDude->tile, static_cast<Rotation>(rotation), 1);
+        if (tacticsContains(fireTiles, tile) || _obj_blocking_at(critter, tile, critter->elevation) != nullptr) {
+            continue;
+        }
+
+        int pathLength = _make_path(critter, critter->tile, tile, nullptr, 0);
+        if (pathLength != 0 && (steps == -1 || pathLength < steps)) {
+            steps = pathLength;
+            *tilePtr = tile;
+        }
+    }
+
+    return steps;
+}
+
+// Steps [critter] has to walk to heal the player with [actionPoints], -1 when
+// it can't: it must be able to use items, carry a healing one, and have the
+// action points for the walk and the use.
+static int tacticsHealSteps(Object* critter, int actionPoints, const std::vector<int>& fireTiles, int* tilePtr)
+{
+    if (!tacticsIsActive(critter)
+        || critter->elevation != gDude->elevation
+        || critterGetBodyType(critter) != BODY_TYPE_BIPED
+        || tacticsHealingItem(critter) == nullptr) {
+        return -1;
+    }
+
+    int steps = tacticsStepsToPlayer(critter, fireTiles, tilePtr);
+    if (steps == -1 || (steps > 0 && aiGetDistance(critter) == DISTANCE_STAY)) {
+        return -1;
+    }
+
+    if (tacticsMoveCost(critter, steps) + kUseItemActionPoints > actionPoints) {
+        return -1;
+    }
+
+    return steps;
+}
+
+// Healing the player: with the player under half its hit points, the party
+// member nearest to the player of those that can still do it this round
+// goes to the player and uses a healing item on it. One does so per round.
+bool aiTacticsHealPlayer(Object* critter)
+{
+    if (!aiCompanionTactics(critter) || gHealRound == _combatNumTurns) {
+        return false;
+    }
+
+    if (critterIsDead(gDude) || critterGetStat(gDude, STAT_CURRENT_HIT_POINTS) * 2 >= critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS)) {
+        return false;
+    }
+
+    std::vector<int> fireTiles;
+    tacticsPlayerFireTiles(fireTiles);
+
+    int tile;
+    int steps = tacticsHealSteps(critter, critter->data.critter.combat.ap, fireTiles, &tile);
+    if (steps == -1) {
+        return false;
+    }
+
+    // A nearer party member that has its turn still to come does it.
+    for (Object* other : get_all_party_members_objects(false)) {
+        if (other == critter || !aiCompanionTactics(other)) {
+            continue;
+        }
+
+        auto it = gTurnRounds.find(other);
+        if (it != gTurnRounds.end() && it->second == _combatNumTurns) {
+            continue;
+        }
+
+        int otherTile;
+        int otherSteps = tacticsHealSteps(other, critterGetStat(other, STAT_MAXIMUM_ACTION_POINTS), fireTiles, &otherTile);
+        if (otherSteps != -1 && otherSteps < steps) {
+            return false;
+        }
+    }
+
+    if (steps > 0) {
+        debugPrint("\n[AI] Tactics: %s goes to heal the player at tile %d (%d steps)", critterGetName(critter), tile, steps);
+        if (!tacticsWalkTo(critter, tile, steps)) {
+            return false;
+        }
+    }
+
+    if (!tacticsIsActive(critter)
+        || objectGetDistanceBetween(critter, gDude) > 1
+        || critter->data.critter.combat.ap < kUseItemActionPoints) {
+        return false;
+    }
+
+    Object* drug = tacticsHealingItem(critter);
+    if (drug == nullptr) {
+        return false;
+    }
+
+    reg_anim_begin(ANIMATION_REQUEST_RESERVED);
+    animationRegisterRotateToTile(critter, gDude->tile);
+    if (reg_anim_end() == 0) {
+        _combat_turn_run();
+    }
+
+    // The same line the engine prints for an NPC taking a drug: "<name> uses
+    // <item>."
+    _ai_magic_hands(critter, drug, 5000);
+
+    debugPrint("\n[AI] Tactics: %s uses %s on the player", critterGetName(critter), objectGetName(drug));
+
+    if (objectUseItemOn(critter, gDude, drug) == USE_ITEM_RESULT_ERROR) {
+        return false;
+    }
+
+    critter->data.critter.combat.ap -= kUseItemActionPoints;
+    gHealRound = _combatNumTurns;
     return true;
 }
 
