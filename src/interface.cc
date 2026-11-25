@@ -1416,6 +1416,41 @@ void _intface_use_item()
     }
 }
 
+// SFALL: ReloadWeaponKey. Reloads the weapon in the active hand and puts its
+// action back to what it was; any other item is used.
+void interfaceReloadActiveItem()
+{
+    if (gInterfaceBarWindow == -1) {
+        return;
+    }
+
+    InterfaceItemState* itemState = &(gInterfaceItemStates[gInterfaceCurrentHand]);
+    if (itemState->item == nullptr) {
+        return;
+    }
+
+    if (itemGetType(itemState->item) != ITEM_TYPE_WEAPON) {
+        _intface_use_item();
+        return;
+    }
+
+    if (ammoGetCapacity(itemState->item) == ammoGetQuantity(itemState->item)) {
+        return;
+    }
+
+    InterfaceItemAction previousAction = itemState->action;
+    itemState->action = INTERFACE_ITEM_ACTION_RELOAD;
+    _intface_use_item();
+
+    if (previousAction != INTERFACE_ITEM_ACTION_RELOAD) {
+        // The cycle steps forward onto the previous action.
+        itemState->action = previousAction > INTERFACE_ITEM_ACTION_USE
+            ? static_cast<InterfaceItemAction>(previousAction - 1)
+            : INTERFACE_ITEM_ACTION_SECONDARY_AIMING;
+        interfaceCycleItemAction();
+    }
+}
+
 // 0x45F7FC intface_is_item_right_hand
 Hand interfaceGetCurrentHand()
 {

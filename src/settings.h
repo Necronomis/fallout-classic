@@ -315,6 +315,9 @@ struct QolSettings {
     // "Move Items" window, as sfall's ItemFastMoveKey. 0 is off. (Ctrl-click
     // already moves a stack without dragging.)
     int item_fast_move_key = 0;
+    // DirectInput scancode of a key that reloads the weapon in the active
+    // hand, or uses the item there, as sfall's ReloadWeaponKey. 0 is off.
+    int reload_weapon_key = 0;
 };
 
 struct MapperSettings {

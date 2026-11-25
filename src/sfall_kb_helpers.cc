@@ -3,6 +3,8 @@
 #include <SDL.h>
 
 #include "game.h"
+#include "interface.h"
+#include "settings.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
 
@@ -367,6 +369,14 @@ void sfall_kb_clear_synthetic_key_events()
 int sfall_kb_handle_key_pressed(int sdlScanCode, bool pressed)
 {
     if (!gGameLoaded) return -1;
+
+    // SFALL: ReloadWeaponKey. Works on the map only, in or out of combat.
+    if (pressed
+        && settings.qol.reload_weapon_key != 0
+        && get_key_from_scancode(static_cast<SDL_Scancode>(sdlScanCode)) == settings.qol.reload_weapon_key
+        && (GameMode::getCurrentGameMode() & ~(GameMode::kCombat | GameMode::kPlayerTurn)) == 0) {
+        interfaceReloadActiveItem();
+    }
 
     ScriptHookCall hook(HOOK_KEYPRESS, 1, {
                                               pressed ? 1 : 0, get_key_from_scancode(static_cast<SDL_Scancode>(sdlScanCode)),
