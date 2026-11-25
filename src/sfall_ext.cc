@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "db.h"
@@ -11,10 +13,122 @@
 #include "item.h"
 #include "platform_compat.h"
 #include "scripts.h"
+#include "sfall_config.h"
 #include "sfall_arrays.h"
 #include "sfall_global_vars.h"
 
 namespace fallout {
+
+static bool sfallLoadMod(const char* modsPath, const std::string& mod)
+{
+    char path[COMPAT_MAX_PATH];
+    compat_makepath(path, nullptr, modsPath, mod.c_str(), nullptr);
+
+    if (compat_access(path, 0) != 0) {
+        debugPrint("Skipping invalid mod entry %s\n", path);
+        return false;
+    }
+
+    debugPrint("Loading mod %s\n", path);
+    if (dbOpen(path, nullptr) == -1) {
+        debugPrint("Error opening mod %s\n", path);
+        return false;
+    }
+
+    return true;
+}
+
+// The .dat files and folders of the mods folder (sfall loads folders named
+// *.dat too), sorted.
+static std::vector<std::string> sfallFindMods(const char* modsPath)
+{
+    std::vector<std::string> mods;
+    char pattern[COMPAT_MAX_PATH];
+    compat_makepath(pattern, nullptr, modsPath, "*.dat", nullptr);
+    compat_windows_path_to_native(pattern);
+    DirectoryFileFindData findData;
+    if (fileFindFirst(pattern, &findData)) {
+        do {
+            std::string name = fileFindGetName(&findData);
+            // A longer extension the pattern lets through (Windows
+            // matches "*.dat" with short names of "*.data").
+            size_t dot = name.find_last_of('.');
+            if (dot != std::string::npos && name.length() - dot <= 4) {
+                mods.push_back(name);
+            }
+        } while (fileFindNext(&findData));
+        findFindClose(&findData);
+    }
+    std::sort(mods.begin(), mods.end());
+    return mods;
+}
+
+static std::string sfallTrim(const std::string& text)
+{
+    size_t first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+        return {};
+    }
+    size_t last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+// SFALL: sfall 5 keeps the mods in mods_order.ini, one "name=1" or "name=0"
+// per line: the mods set to 1 are loaded from top to bottom, so a lower one
+// wins over an upper one, and the ones set to 0 are left out. With
+// AutoloadingMods (on unless ddraw.ini says 0) the mods of the folder the file
+// does not name are loaded as well; here they go under the named ones.
+static bool sfallLoadModsFromIni(const char* modsPath)
+{
+    char loadOrderFilepath[COMPAT_MAX_PATH];
+    compat_makepath(loadOrderFilepath, nullptr, modsPath, "mods_order.ini", nullptr);
+
+    File* stream = fileOpen(loadOrderFilepath, "r");
+    if (stream == nullptr) {
+        return false;
+    }
+
+    std::vector<std::pair<std::string, bool>> entries;
+    char line[COMPAT_MAX_PATH];
+    while (fileReadString(line, COMPAT_MAX_PATH, stream)) {
+        std::string entry = sfallTrim(line);
+        if (entry.empty() || entry[0] == ';' || entry[0] == '#' || entry[0] == '[') {
+            continue;
+        }
+
+        size_t separator = entry.find('=');
+        std::string name = sfallTrim(entry.substr(0, separator));
+        bool enabled = separator == std::string::npos || atoi(entry.c_str() + separator + 1) != 0;
+        if (!name.empty()) {
+            entries.emplace_back(name, enabled);
+        }
+    }
+    fileClose(stream);
+
+    int numMods = 0;
+
+    bool autoload = true;
+    configGetBool(&gSfallConfig, "ExtraPatches", "AutoloadingMods", &autoload);
+    if (autoload) {
+        for (const std::string& mod : sfallFindMods(modsPath)) {
+            bool named = std::any_of(entries.begin(), entries.end(), [&](const std::pair<std::string, bool>& entry) {
+                return compat_stricmp(entry.first.c_str(), mod.c_str()) == 0;
+            });
+            if (!named && sfallLoadMod(modsPath, mod)) {
+                numMods++;
+            }
+        }
+    }
+
+    for (const auto& entry : entries) {
+        if (entry.second && sfallLoadMod(modsPath, entry.first)) {
+            numMods++;
+        }
+    }
+
+    debugPrint("Loaded %d mods from %s\n", numMods, loadOrderFilepath);
+    return true;
+}
 
 /**
  * Load mods from the mod directory
@@ -31,34 +145,17 @@ void sfallLoadMods()
     // If the mods folder does not exist, create it.
     compat_mkdir(modsPath);
 
+    if (sfallLoadModsFromIni(modsPath)) {
+        return;
+    }
+
     // If load order file does not exist, initialize it automatically with mods already in the mods folder.
     if (compat_access(loadOrderFilepath, 0) != 0) {
         debugPrint("Generating Mods Order file based on the contents of Mods folder: %s\n", loadOrderFilepath);
 
         File* stream = fileOpen(loadOrderFilepath, "wt");
         if (stream != nullptr) {
-            // SFALL: the .dat files and folders of the mods folder (sfall
-            // loads folders named *.dat too), sorted.
-            std::vector<std::string> mods;
-            char pattern[COMPAT_MAX_PATH];
-            compat_makepath(pattern, nullptr, modsPath, "*.dat", nullptr);
-            compat_windows_path_to_native(pattern);
-            DirectoryFileFindData findData;
-            if (fileFindFirst(pattern, &findData)) {
-                do {
-                    std::string name = fileFindGetName(&findData);
-                    // A longer extension the pattern lets through (Windows
-                    // matches "*.dat" with short names of "*.data").
-                    size_t dot = name.find_last_of('.');
-                    if (dot != std::string::npos && name.length() - dot <= 4) {
-                        mods.push_back(name);
-                    }
-                } while (fileFindNext(&findData));
-                findFindClose(&findData);
-            }
-            std::sort(mods.begin(), mods.end());
-
-            for (const std::string& mod : mods) {
+            for (const std::string& mod : sfallFindMods(modsPath)) {
                 fileWriteString(mod.c_str(), stream);
                 fileWriteString("\n", stream);
             }
@@ -77,32 +174,13 @@ void sfallLoadMods()
             if (modPath.find_first_of(";#") != std::string::npos)
                 continue; // skip comments
 
-            // ltrim
-            modPath.erase(modPath.begin(), std::find_if(modPath.begin(), modPath.end(), [](unsigned char ch) {
-                return !isspace(ch);
-            }));
-
-            // rtrim
-            modPath.erase(std::find_if(modPath.rbegin(), modPath.rend(), [](unsigned char ch) {
-                return !isspace(ch);
-            }).base(),
-                modPath.end());
+            modPath = sfallTrim(modPath);
 
             if (modPath.empty())
                 continue; // skip empty lines
 
-            char normalizedModPath[COMPAT_MAX_PATH];
-            compat_makepath(normalizedModPath, nullptr, modsPath, modPath.c_str(), nullptr);
-
-            if (compat_access(normalizedModPath, 0) == 0) {
-                debugPrint("Loading mod %s\n", normalizedModPath);
-                if (dbOpen(normalizedModPath, nullptr) != -1) {
-                    numMods++;
-                } else {
-                    debugPrint("Error opening mod %s\n", normalizedModPath);
-                }
-            } else {
-                debugPrint("Skipping invalid mod entry %s in %s\n", normalizedModPath, loadOrderFilepath);
+            if (sfallLoadMod(modsPath, modPath)) {
+                numMods++;
             }
         }
         fileClose(stream);
