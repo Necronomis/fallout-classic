@@ -570,8 +570,9 @@ int dialogMessage(const char* a1, const char* a2, int timeout)
 }
 
 // Shows the replies of the dialog on top of the stack, one at a time, each
-// with its options, until an option that runs a procedure is picked or the
-// script quits the dialog. An option that names a reply shows that reply.
+// with its options, until an option is picked whose procedure adds no reply,
+// or the script quits the dialog. An option that names a reply shows that
+// reply.
 //
 // CE: The original of this function and of the ones it drew its two windows
 // with is not reconstructed. This is written from what scripts are promised:
@@ -647,8 +648,15 @@ int dialogGo(int a1)
                 }
             }
         } else {
+            // A procedure that adds a reply goes on with the dialog: that
+            // reply is shown next (Olympus's crafting screen moves from page
+            // to page this way). One that adds none ends it.
+            int replyCount = dialog->field_8;
             programExecuteProcedure(program, option.proc);
-            break;
+            if (dialog->field_8 <= replyCount) {
+                break;
+            }
+            replyIndex = replyCount;
         }
     }
 
