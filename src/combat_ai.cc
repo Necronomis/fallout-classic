@@ -13,6 +13,7 @@
 #include "color.h"
 #include "combat.h"
 #include "config.h"
+#include "content_config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -71,6 +72,8 @@ typedef struct AiRetargetData {
     int sourceIntelligence;
 } AiRetargetData;
 
+static int aiContentSetting(const char* key, int defaultValue);
+static bool aiCanPickUpWeaponThisTurn(Object* critter, int distance);
 static void _parse_hurt_str(char* str, Dam* valuePtr);
 static int _cai_match_str_to_list(const char* str, const char** list, int count, int* out_value);
 static void aiPacketInit(AiPacket* ai);
@@ -274,6 +277,15 @@ static char _attack_str[AI_MESSAGE_SIZE];
 // field of combatai.msg. Empty when the line is not voiced.
 static char _target_audio[AI_MESSAGE_SIZE];
 static char _attack_audio[AI_MESSAGE_SIZE];
+
+// A rule of sfall-E's [CombatAI] section, set by the content (game.cfg
+// [combat_ai]).
+static int aiContentSetting(const char* key, int defaultValue)
+{
+    int value = defaultValue;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_AI_SECTION, key, &value, defaultValue);
+    return value;
+}
 
 // parse hurt_too_much
 static void _parse_hurt_str(char* str, Dam* valuePtr)
@@ -2344,6 +2356,31 @@ static bool aiCanUseItem(Object* critter, Object* item)
     return true;
 }
 
+// sfall-E's ItemPickUpFix (0x429CAF): an NPC that has not acted yet this
+// turn doesn't go for a weapon [distance] away when it has no action points
+// left to pick it up (3) on arrival; it would stand over it and be attacked.
+// One holding a gun or a throwing weapon may still walk up to it.
+static bool aiCanPickUpWeaponThisTurn(Object* critter, int distance)
+{
+    int actionPoints = critter->data.critter.combat.ap;
+    if (actionPoints != critterGetStat(critter, STAT_MAXIMUM_ACTION_POINTS)) {
+        return true;
+    }
+
+    if (actionPoints - critterGetMovementPointCostAdjustedForCrippledLegs(critter, distance) - 3 >= 0) {
+        return true;
+    }
+
+    Object* weapon = critterGetItem2(critter);
+    if (weapon != nullptr
+        && (weaponGetAttackTypeForHitMode(weapon, HIT_MODE_RIGHT_WEAPON_PRIMARY) >= ATTACK_TYPE_THROW
+            || weaponGetAttackTypeForHitMode(weapon, HIT_MODE_RIGHT_WEAPON_SECONDARY) >= ATTACK_TYPE_THROW)) {
+        return true;
+    }
+
+    return false;
+}
+
 // Find best item type to use?
 //
 // 0x429C18
@@ -2364,6 +2401,7 @@ static Object* _ai_search_environ(Object* critter, ItemType itemType)
 
     int perception = critterGetStat(critter, STAT_PERCEPTION) + 5;
     Object* item2 = critterGetItem2(critter);
+    bool pickUpFix = itemType == ITEM_TYPE_WEAPON && aiContentSetting("item_pickup_fix", 0) != 0;
 
     Object* foundItem = nullptr;
 
@@ -2372,6 +2410,10 @@ static Object* _ai_search_environ(Object* critter, ItemType itemType)
         int distance = objectGetDistanceBetween(critter, item);
         if (distance > perception) {
             break;
+        }
+
+        if (pickUpFix && !aiCanPickUpWeaponThisTurn(critter, distance)) {
+            continue;
         }
 
         if (itemGetType(item) == itemType) {
@@ -3072,7 +3114,13 @@ static int _ai_try_attack(Object* attacker, Object* defender)
                 }
             }
         } else if (reason == COMBAT_BAD_SHOT_NOT_ENOUGH_AP || reason == COMBAT_BAD_SHOT_ARM_CRIPPLED || reason == COMBAT_BAD_SHOT_BOTH_ARMS_CRIPPLED) {
-            int switchFixRc = aiTryAttackSwitchFix(attacker, defender, &hitMode, &weapon);
+            // sfall's NPCSwitchingWeaponFix (0x42AB57). Off, as in Fallout 2,
+            // it goes straight for another weapon.
+            int switchFixRc = 1;
+            if (aiContentSetting("npc_switching_weapon_fix", 1) != 0) {
+                switchFixRc = aiTryAttackSwitchFix(attacker, defender, &hitMode, &weapon);
+            }
+
             if (switchFixRc < 0) {
                 return -1;
             }
