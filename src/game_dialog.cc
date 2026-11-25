@@ -26,6 +26,7 @@
 #include "game_sound.h"
 #include "input.h"
 #include "interface.h"
+#include "interpreter_extra.h"
 #include "inventory.h"
 #include "item.h"
 #include "kb.h"
@@ -4093,10 +4094,24 @@ void partyMemberControlWindowHandleEvents()
                 break;
             }
 
-            if (keyCode == KEY_LOWERCASE_W) {
-                inventoryUnequip(gGameDialogSpeaker, HAND_RIGHT);
+            // SFALL: PartyMemberTakeOffItem (0x4494FC, 0x449570). Pressing
+            // the best weapon or best armor button while that item is
+            // already in use takes it off.
+            bool takeOffItem = false;
+            configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "party_member_take_off_item", &takeOffItem, false);
 
-                Object* weapon = _ai_search_inven_weap(gGameDialogSpeaker, 0, nullptr);
+            if (keyCode == KEY_LOWERCASE_W) {
+                Object* handItem = takeOffItem ? critterGetItem2(gGameDialogSpeaker) : nullptr;
+                bool unequipped = inventoryUnequip(gGameDialogSpeaker, HAND_RIGHT) == 0;
+
+                Object* weapon = nullptr;
+                if (handItem == nullptr || unequipped) {
+                    weapon = _ai_search_inven_weap(gGameDialogSpeaker, 0, nullptr);
+                    if (weapon != nullptr && handItem != nullptr && ProtoId(weapon) == ProtoId(handItem)) {
+                        weapon = nullptr;
+                    }
+                }
+
                 if (weapon != nullptr) {
                     inventoryEquip(gGameDialogSpeaker, weapon, HAND_RIGHT);
                     aiAttemptWeaponReload(gGameDialogSpeaker, 0);
@@ -4126,6 +4141,14 @@ void partyMemberControlWindowHandleEvents()
             } else if (keyCode == KEY_LOWERCASE_A) {
                 if (partyMemberProtoIdCanEquipArmor(gGameDialogSpeaker)) {
                     Object* armor = _ai_search_inven_armor(gGameDialogSpeaker);
+
+                    Object* wornArmor = takeOffItem ? critterGetArmor(gGameDialogSpeaker) : nullptr;
+                    if (wornArmor != nullptr && (armor == nullptr || ProtoId(armor) == ProtoId(wornArmor))) {
+                        wornArmor->flags &= ~OBJECT_WORN;
+                        correctFidForRemovedItem(gGameDialogSpeaker, wornArmor, OBJECT_WORN);
+                        armor = nullptr;
+                    }
+
                     if (armor != nullptr) {
                         inventoryEquip(gGameDialogSpeaker, armor, HAND_LEFT);
                     }
