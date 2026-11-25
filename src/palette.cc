@@ -1,5 +1,7 @@
 #include "palette.h"
 
+#include <algorithm>
+
 #include <string.h>
 
 #include "color.h"
@@ -48,7 +50,7 @@ void paletteInit()
     unsigned int actualFadeDuration = getTicksSince(tick);
 
     constexpr int vanillaFadeDurationMs = 700;
-    const unsigned int fadeDurationMs = static_cast<int>(vanillaFadeDurationMs / settings.ui.anim_speed);
+    const unsigned int fadeDurationMs = std::max(1, static_cast<int>(vanillaFadeDurationMs / settings.ui.anim_speed * settings.ui.fade_time_modifier / 60));
 
     // Calculate fade steps needed to perform fading in about 700 ms.
     gPaletteFadeSteps = static_cast<int>(referenceFadeSteps * fadeDurationMs / actualFadeDuration);

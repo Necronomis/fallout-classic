@@ -179,6 +179,15 @@ struct UISettings {
 
     // Whether to use high resolution art for dialog borders.
     bool dialog_border = true;
+    // The HRP's DIALOG_SCRN_BACKGROUND: the map and interface bar are hidden
+    // behind black while the dialogue screen is up.
+    bool dialog_hide_map = false;
+    // The HRP's FADE_TIME_MODIFIER: 60 is the original length of a screen
+    // fade, smaller is quicker.
+    int fade_time_modifier = 60;
+    // The HRP's NumPathNodes: how far path finding searches, in multiples of
+    // the original 2000 nodes. 0 keeps this engine's own limit.
+    int path_nodes = 0;
     int auto_quick_save = 0;
     bool enable_high_resolution_stencil = true;
     // Maximum number of columns in inventory and loot windows

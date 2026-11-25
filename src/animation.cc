@@ -371,10 +371,15 @@ static bool _anim_in_bk = false;
 // 0x530014 sad
 static AnimationSad gAnimationSads[ANIMATION_SEQUENCE_LIST_MAX];
 
-#define PATH_NODE_CAPACITY 10000
+// The lists hold the HRP's maximum (NumPathNodes=20); pathNodeCapacity() is how
+// much of them a search may use.
+#define PATH_NODE_MAX 40000
+#define PATH_NODE_CAPACITY pathNodeCapacity()
 
 // 0x542FD4 dad
-static PathNode gClosedPathNodeList[PATH_NODE_CAPACITY];
+static int pathNodeCapacity();
+
+static PathNode gClosedPathNodeList[PATH_NODE_MAX];
 
 // 0x54CC14 anim_set
 static AnimationSequence gAnimationSequences[ANIMATION_SEQUENCE_LIST_MAX];
@@ -383,12 +388,17 @@ static AnimationSequence gAnimationSequences[ANIMATION_SEQUENCE_LIST_MAX];
 static unsigned char gPathfinderProcessedTiles[5000];
 
 // 0x562B9C child_path
-static PathNode gOpenPathNodeList[PATH_NODE_CAPACITY];
+static PathNode gOpenPathNodeList[PATH_NODE_MAX];
 
 // 0x56C7DC curr_anim_counter
 static int gAnimationDescriptionCurrentIndex;
 
 // anim_init
+static int pathNodeCapacity()
+{
+    return settings.ui.path_nodes > 0 ? settings.ui.path_nodes * 2000 : 10000;
+}
+
 // 0x413A20
 void animationInit()
 {
