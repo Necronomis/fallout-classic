@@ -60,6 +60,7 @@
 #include "sfall_ext.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
+#include "sfall_hero_appearance.h"
 #include "sfall_ini.h"
 #include "sfall_lists.h"
 #include "sfall_memory.h"
@@ -286,6 +287,8 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     }
 
     debugPrint(">gmouse_init\t");
+
+    heroAppearanceInit();
 
     if (protoInit() != 0) {
         debugPrint("Failed on proto_init\n");

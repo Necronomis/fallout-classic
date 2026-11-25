@@ -152,6 +152,13 @@ static CritterFrameId* _anon_alias;
 // 0x56CAF0 artCritterFidShouldRunData
 static int* gArtCritterFidShoudRunData;
 
+// SFALL: hero appearance. Length of critters.lst proper; the entries from
+// here on are the player's copies (see `artInitHeroCritters`). Zero when the
+// mod is off.
+static int gArtHeroCritterBase = 0;
+
+static void artInitHeroCritters();
+
 static std::unordered_map<std::string, std::shared_ptr<NamedCacheEntry>> gNamedArtCache;
 constexpr int kNamedCacheMaxBytes = 32 * 1024 * 1024; // 32MB soft limit
 constexpr size_t kMaxNamedPngPixels = 16 * 1024 * 1024;
@@ -281,6 +288,8 @@ int artInit()
 
     fileClose(stream);
 
+    artInitHeroCritters();
+
     char* tileFileNames = gArtListDescriptions[OBJ_TYPE_TILE].fileNames;
     for (int tileIndex = 0; tileIndex < gArtListDescriptions[OBJ_TYPE_TILE].fileNamesLength; tileIndex++) {
         if (compat_stricmp(tileFileNames, "grid001.frm") == 0) {
@@ -347,6 +356,84 @@ int artInit()
     fileClose(stream);
 
     return 0;
+}
+
+// SFALL: EnableHeroAppearanceMod. The critter list is doubled: the second
+// half repeats the first with '_' in front of every name, and the player's
+// fid lives there. Those files are found in the appearance folder of the
+// chosen race and style (see `FrmId::buildPath`).
+static void artInitHeroCritters()
+{
+    int mode = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_CHARACTERS_SECTION, "hero_appearance", &mode, 0);
+    if (mode <= 0) {
+        return;
+    }
+
+    ArtListDescription* critters = &(gArtListDescriptions[OBJ_TYPE_CRITTER]);
+    int count = critters->fileNamesLength;
+    if (count > (FrmId::kMaxFrameId + 1) / 2) {
+        debugPrint("\nHero appearance is off: critters.lst has %d entries, more than %d.\n", count, (FrmId::kMaxFrameId + 1) / 2);
+        return;
+    }
+
+    char* fileNames = (char*)internal_realloc(critters->fileNames, ART_NAME_SIZE * count * 2);
+    CritterFrameId* aliases = (CritterFrameId*)internal_realloc(_anon_alias, sizeof(*_anon_alias) * count * 2);
+    int* shouldRun = (int*)internal_realloc(gArtCritterFidShoudRunData, sizeof(*gArtCritterFidShoudRunData) * count * 2);
+    if (fileNames != nullptr) {
+        critters->fileNames = fileNames;
+    }
+    if (aliases != nullptr) {
+        _anon_alias = aliases;
+    }
+    if (shouldRun != nullptr) {
+        gArtCritterFidShoudRunData = shouldRun;
+    }
+    if (fileNames == nullptr || aliases == nullptr || shouldRun == nullptr) {
+        debugPrint("\nHero appearance is off: out of memory in art_init\n");
+        return;
+    }
+
+    char* heroFileNames = fileNames + ART_NAME_SIZE * count;
+    memset(heroFileNames, 0, ART_NAME_SIZE * count);
+    for (int index = 0; index < count; index++) {
+        heroFileNames[0] = '_';
+        memcpy(heroFileNames + 1, fileNames + ART_NAME_SIZE * index, ART_NAME_SIZE - 2);
+        heroFileNames += ART_NAME_SIZE;
+
+        aliases[count + index] = aliases[index];
+        shouldRun[count + index] = shouldRun[index];
+    }
+
+    critters->fileNamesLength = count * 2;
+    gArtHeroCritterBase = count;
+}
+
+int artGetHeroCritterBase()
+{
+    return gArtHeroCritterBase;
+}
+
+int artHeroFid(int fid)
+{
+    if (gArtHeroCritterBase != 0
+        && fid != FrmId::kEmptyFid
+        && FrmId(fid).objectType() == OBJ_TYPE_CRITTER
+        && FrmId(fid).frameId() < gArtHeroCritterBase) {
+        fid += gArtHeroCritterBase;
+    }
+    return fid;
+}
+
+int artPlainFid(int fid)
+{
+    if (gArtHeroCritterBase != 0
+        && fid != FrmId::kEmptyFid
+        && FrmId(fid).objectType() == OBJ_TYPE_CRITTER
+        && FrmId(fid).frameId() >= gArtHeroCritterBase) {
+        fid -= gArtHeroCritterBase;
+    }
+    return fid;
 }
 
 // 0x418EB8
@@ -700,10 +787,22 @@ char* FrmId::buildPath(int fid, char* path)
         if (_art_get_code(animType, weaponCode, &critterWeaponCode, &critterAnimationCode) == -1) {
             return nullptr;
         }
-        if (rotation > ROTATION_NE) {
-            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.fr%c", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_CRITTER].name, gArtListDescriptions[OBJ_TYPE_CRITTER].fileNames + fileNameOffset, critterWeaponCode, critterAnimationCode, rotation + ('0' - 1));
-        } else {
-            snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_CRITTER].name, gArtListDescriptions[OBJ_TYPE_CRITTER].fileNames + fileNameOffset, critterWeaponCode, critterAnimationCode);
+        // SFALL: hero appearance. A file the appearance set does not have
+        // is taken from the regular critter art (0x419560).
+        for (;;) {
+            if (rotation > ROTATION_NE) {
+                snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.fr%c", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_CRITTER].name, gArtListDescriptions[OBJ_TYPE_CRITTER].fileNames + fileNameOffset, critterWeaponCode, critterAnimationCode, rotation + ('0' - 1));
+            } else {
+                snprintf(path, COMPAT_MAX_PATH, "%s%s%s\\%s%c%c.frm", _cd_path_base, "art\\", gArtListDescriptions[OBJ_TYPE_CRITTER].name, gArtListDescriptions[OBJ_TYPE_CRITTER].fileNames + fileNameOffset, critterWeaponCode, critterAnimationCode);
+            }
+
+            int fileSize;
+            if (gArtHeroCritterBase == 0 || frmId < gArtHeroCritterBase || dbGetFileSize(path, &fileSize) == 0) {
+                break;
+            }
+
+            frmId -= gArtHeroCritterBase;
+            fileNameOffset = frmId * ART_NAME_SIZE;
         }
     } else if (objectType == OBJ_TYPE_HEAD) {
         char headSuffix = _head2[animType];

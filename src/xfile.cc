@@ -44,6 +44,40 @@ static XBase* gXbaseHead;
 // 0x6B24D4 init
 static bool gXbaseExitHandlerRegistered;
 
+// SFALL: hero appearance (0x4DEEE5). Bases a file opened for reading is
+// looked up in before the regular ones.
+static XBase* gXbaseOverlayHead;
+
+// Attempts to open [filePath] from the list of xbases starting at [curr].
+// [path] receives the path the file was opened with.
+static bool xfileOpenFromBases(XFile* stream, XBase* curr, const char* filePath, const char* mode, char* path, size_t pathSize)
+{
+    while (curr != nullptr) {
+        if (curr->isDbase) {
+            // Attempt to open dfile stream from dbase.
+            stream->dfile = dfileOpen(curr->dbase, filePath, mode);
+            if (stream->dfile != nullptr) {
+                stream->type = XFILE_TYPE_DFILE;
+                snprintf(path, pathSize, "%s", filePath);
+                return true;
+            }
+        } else {
+            // Build path relative to directory-based xbase.
+            snprintf(path, pathSize, "%s\\%s", curr->path, filePath);
+
+            // Attempt to open plain stream.
+            stream->file = compat_fopen(path, mode);
+            if (stream->file != nullptr) {
+                stream->type = XFILE_TYPE_FILE;
+                return true;
+            }
+        }
+        curr = curr->next;
+    }
+
+    return false;
+}
+
 // 0x4DED6C xfclose
 int xfileClose(XFile* stream)
 {
@@ -102,32 +136,12 @@ XFile* xfileOpen(const char* filePath, const char* mode)
     } else {
         // [filePath] is a relative path. Loop thru open xbases and attempt to
         // open [filePath] from appropriate xbase.
-        XBase* curr = gXbaseHead;
-        while (curr != nullptr) {
-            if (curr->isDbase) {
-                // Attempt to open dfile stream from dbase.
-                stream->dfile = dfileOpen(curr->dbase, filePath, mode);
-                if (stream->dfile != nullptr) {
-                    stream->type = XFILE_TYPE_DFILE;
-                    snprintf(path, sizeof(path), "%s", filePath);
-                    break;
-                }
-            } else {
-                // Build path relative to directory-based xbase.
-                snprintf(path, sizeof(path), "%s\\%s", curr->path, filePath);
-
-                // Attempt to open plain stream.
-                stream->file = compat_fopen(path, mode);
-                if (stream->file != nullptr) {
-                    stream->type = XFILE_TYPE_FILE;
-                    break;
-                }
-            }
-            curr = curr->next;
+        if (!(mode[0] == 'r' && xfileOpenFromBases(stream, gXbaseOverlayHead, filePath, mode, path, sizeof(path)))) {
+            xfileOpenFromBases(stream, gXbaseHead, filePath, mode, path, sizeof(path));
         }
 
         if (stream->file == nullptr) {
-            // File was not opened during the loop above. Attempt to open file
+            // File was not opened from the xbases above. Attempt to open file
             // relative to the current working directory.
             stream->file = compat_fopen(filePath, mode);
             if (stream->file == nullptr) {
@@ -571,6 +585,58 @@ bool xbaseOpen(const char* path)
     free(xbase->path);
     free(xbase);
     return false; // return false to trigger messages on game load
+}
+
+void xbaseOverlayClose()
+{
+    XBase* curr = gXbaseOverlayHead;
+    gXbaseOverlayHead = nullptr;
+
+    while (curr != nullptr) {
+        XBase* next = curr->next;
+
+        if (curr->isDbase) {
+            dbaseClose(curr->dbase);
+        }
+
+        free(curr->path);
+        free(curr);
+
+        curr = next;
+    }
+}
+
+bool xbaseOverlayOpen(const char* path)
+{
+    bool isDirectory = compat_is_dir(path);
+    DBase* dbase = isDirectory ? nullptr : dbaseOpen(path);
+    if (!isDirectory && dbase == nullptr) {
+        return false;
+    }
+
+    XBase* xbase = (XBase*)malloc(sizeof(*xbase));
+    char* pathCopy = compat_strdup(path);
+    if (xbase == nullptr || pathCopy == nullptr) {
+        if (dbase != nullptr) {
+            dbaseClose(dbase);
+        }
+        free(xbase);
+        free(pathCopy);
+        return false;
+    }
+
+    memset(xbase, 0, sizeof(*xbase));
+    xbase->path = pathCopy;
+    xbase->dbase = dbase;
+    xbase->isDbase = dbase != nullptr;
+
+    XBase** tail = &gXbaseOverlayHead;
+    while (*tail != nullptr) {
+        tail = &((*tail)->next);
+    }
+    *tail = xbase;
+
+    return true;
 }
 
 bool xbaseIsValidDirectory(const char* path)

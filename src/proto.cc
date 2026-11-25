@@ -900,7 +900,9 @@ int _proto_dude_update_gender()
         frmId = _art_vault_person_nums[nativeLook][GENDER_FEMALE];
     }
 
-    _art_vault_guy_num = frmId;
+    // SFALL: hero appearance. The player's base art is the copy in the
+    // second half of the critter list (0x49F9DA).
+    _art_vault_guy_num = static_cast<CritterFrameId>(static_cast<int>(frmId) + artGetHeroCritterBase());
 
     if (critterGetArmor(gDude) == nullptr) {
         WeaponAnimation weaponAnimationCode = WeaponAnimation::None;

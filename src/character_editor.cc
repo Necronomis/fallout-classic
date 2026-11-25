@@ -40,6 +40,7 @@
 #include "proto.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_hero_appearance.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -85,6 +86,20 @@ namespace fallout {
 #define OPTIONAL_TRAITS_BTN_SPACE 2
 
 #define SPECIAL_STATS_BTN_X 149
+
+// SFALL: hero appearance.
+#define APPEARANCE_RACE_BTN_CODE 0x501
+#define APPEARANCE_STYLE_BTN_CODE 0x502
+#define APPEARANCE_RACE_PREVIOUS_BTN_CODE 0x511
+#define APPEARANCE_STYLE_PREVIOUS_BTN_CODE 0x512
+#define APPEARANCE_RACE_NEXT_BTN_CODE 0x513
+#define APPEARANCE_STYLE_NEXT_BTN_CODE 0x514
+#define APPEARANCE_FIRST_BTN_CODE 0x500
+#define APPEARANCE_LAST_BTN_CODE 0x515
+#define APPEARANCE_BODY_X 338
+#define APPEARANCE_BODY_Y 78
+#define APPEARANCE_NOTE_X 348
+#define APPEARANCE_NOTE_Y 272
 
 #define PERK_WINDOW_X 33
 #define PERK_WINDOW_Y 91
@@ -157,6 +172,12 @@ enum Editor : int {
     EDITOR_FIRST_TRAIT,
     EDITOR_LAST_TRAIT = EDITOR_FIRST_TRAIT + TRAIT_COUNT - 1,
     EDITOR_BUTTONS_COUNT = EDITOR_FIRST_TRAIT + TRAIT_COUNT,
+    // SFALL: hero appearance. The two titles above and below the player's
+    // figure; the LEFT values stand for them while the editor is closed.
+    EDITOR_RACE = 0x501,
+    EDITOR_STYLE = 0x502,
+    EDITOR_RACE_LEFT = 0x503,
+    EDITOR_STYLE_LEFT = 0x504,
 };
 
 static constexpr int kMaxPerkOwed = 250;
@@ -291,6 +312,11 @@ static char* _AddSpaces(char* string, int length);
 static char* _AddDots(char* string, int length);
 static void characterEditorResetScreen();
 static void characterEditorRegisterInfoAreas();
+static unsigned char* characterEditorBackgroundData();
+static int characterEditorAppearanceShift(int shift);
+static void characterEditorAppearanceBackgroundInit();
+static int characterEditorAppearanceHandleInput(int keyCode);
+static void characterEditorAppearanceGenderChanged(int oldGender);
 static void characterEditorSavePlayer();
 static void characterEditorRestorePlayer();
 static char* _itostndn(int value, char* dest);
@@ -846,6 +872,12 @@ static unsigned char gCharacterEditorIsSkillsFirstDraw;
 
 static FrmImage _editorBackgroundFrmImage;
 static FrmImage _editorFrmImages[EDITOR_GRAPHIC_COUNT];
+
+// SFALL: hero appearance. The background with the player's figure worked
+// into it, and the turning of the figure.
+static std::vector<unsigned char> gCharacterEditorAppearanceBackground;
+static unsigned int gCharacterEditorAppearanceRotationTimestamp;
+static int gCharacterEditorAppearanceRotation;
 static FrmImage _perkDialogBackgroundFrmImage;
 
 struct CustomKarmaFolderDescription {
@@ -897,6 +929,16 @@ int characterEditorShow(bool isCreationMode)
         int keyCode = inputGetInput();
 
         convertMouseWheelToArrowKey(&keyCode);
+
+        // SFALL: hero appearance.
+        if (heroAppearanceIsEnabled()) {
+            keyCode = characterEditorAppearanceHandleInput(keyCode);
+            if (keyCode >= APPEARANCE_FIRST_BTN_CODE && keyCode <= APPEARANCE_LAST_BTN_CODE) {
+                renderPresent();
+                sharedFpsLimiter.throttle();
+                continue;
+            }
+        }
 
         bool done = false;
         if (keyCode == 500) {
@@ -999,7 +1041,9 @@ int characterEditorShow(bool isCreationMode)
             characterEditorEditAge();
             windowRefresh(gCharacterEditorWindow);
         } else if (gCharacterEditorIsCreationMode && (keyCode == 520 || keyCode == KEY_UPPERCASE_S || keyCode == KEY_LOWERCASE_S)) {
+            int oldGender = critterGetStat(gDude, STAT_GENDER);
             characterEditorEditGender();
+            characterEditorAppearanceGenderChanged(oldGender);
             windowRefresh(gCharacterEditorWindow);
         } else if (gCharacterEditorIsCreationMode && (keyCode >= 503 && keyCode < (503 + (PRIMARY_STAT_COUNT * 2)))) {
             // mouse button down on +/- buttons for primary stats
@@ -1369,6 +1413,8 @@ static int characterEditorWindowInit()
         return -1;
     }
 
+    characterEditorAppearanceBackgroundInit();
+
     if (karmaInit() == -1) {
         _editorBackgroundFrmImage.unlock();
         characterEditorMessageListReset();
@@ -1469,7 +1515,7 @@ static int characterEditorWindowInit()
     }
 
     gCharacterEditorWindowBuffer = windowGetBuffer(gCharacterEditorWindow);
-    memcpy(gCharacterEditorWindowBuffer, _editorBackgroundFrmImage.getData(), 640 * 480);
+    memcpy(gCharacterEditorWindowBuffer, characterEditorBackgroundData(), 640 * 480);
 
     if (gCharacterEditorIsCreationMode) {
         fontSetCurrent(103);
@@ -1486,12 +1532,12 @@ static int characterEditorWindowInit()
         // OPTIONAL TRAITS
         str = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 139);
         fontDrawText(gCharacterEditorWindowBuffer + (326 * 640) + 52, str, 640, 640, COLOR_DARK_YELLOW);
-        characterEditorDrawBigNumber(522, 228, 0, gPerkDialogOptionCount, 0, gCharacterEditorWindow);
+        characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, 0, gPerkDialogOptionCount, 0, gCharacterEditorWindow);
 
         // TAG SKILLS
         str = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 138);
-        fontDrawText(gCharacterEditorWindowBuffer + (233 * 640) + 422, str, 640, 640, COLOR_DARK_YELLOW);
-        characterEditorDrawBigNumber(522, 228, 0, gCharacterEditorTaggedSkillCount, 0, gCharacterEditorWindow);
+        fontDrawText(gCharacterEditorWindowBuffer + (233 * 640) + 422 + characterEditorAppearanceShift(36), str, 640, 640, COLOR_DARK_YELLOW);
+        characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, 0, gCharacterEditorTaggedSkillCount, 0, gCharacterEditorWindow);
     } else {
         fontSetCurrent(103);
 
@@ -1704,7 +1750,7 @@ static int characterEditorWindowInit()
         for (i = 0; i < SKILL_COUNT; i++) {
             gCharacterEditorTagSkillBtns[i] = buttonCreate(
                 gCharacterEditorWindow,
-                TAG_SKILLS_BUTTON_X,
+                TAG_SKILLS_BUTTON_X + characterEditorAppearanceShift(76),
                 y,
                 _editorFrmImages[EDITOR_GRAPHIC_TAG_SKILL_BUTTON_ON].getWidth(),
                 _editorFrmImages[EDITOR_GRAPHIC_TAG_SKILL_BUTTON_ON].getHeight(),
@@ -1936,6 +1982,7 @@ static void characterEditorWindowFree()
     }
 
     _editorBackgroundFrmImage.unlock();
+    gCharacterEditorAppearanceBackground = {};
 
     // NOTE: Uninline.
     genericReputationFree();
@@ -2039,7 +2086,7 @@ static void characterEditorDrawFolders()
         return;
     }
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + (360 * 640) + 34, 280, 120, 640, gCharacterEditorWindowBuffer + (360 * 640) + 34, 640);
+    blitBufferToBuffer(characterEditorBackgroundData() + (360 * 640) + 34, 280, 120, 640, gCharacterEditorWindowBuffer + (360 * 640) + 34, 640);
 
     fontSetCurrent(101);
 
@@ -2375,7 +2422,7 @@ static void characterEditorDrawPcStats()
 
     fontSetCurrent(101);
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + 640 * 280 + 32, 124, 32, 640, gCharacterEditorWindowBuffer + 640 * 280 + 32, 640);
+    blitBufferToBuffer(characterEditorBackgroundData() + 640 * 280 + 32, 124, 32, 640, gCharacterEditorWindowBuffer + 640 * 280 + 32, 640);
 
     // LEVEL
     y = 280;
@@ -2477,7 +2524,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
 
         characterEditorDrawBigNumber(58, gCharacterEditorPrimaryStatY[stat], flags, value, previousValue, gCharacterEditorWindow);
 
-        blitBufferToBuffer(_editorBackgroundFrmImage.getData() + off, kPrimaryStatDescriptionWidth, fontGetLineHeight(), 640, gCharacterEditorWindowBuffer + off, 640);
+        blitBufferToBuffer(characterEditorBackgroundData() + off, kPrimaryStatDescriptionWidth, fontGetLineHeight(), 640, gCharacterEditorWindowBuffer + off, 640);
 
         messageListItemId = critterGetStat(gDude, stat) + 199;
         if (messageListItemId > 210) {
@@ -2489,7 +2536,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
     } else {
         value = critterGetStat(gDude, stat);
         characterEditorDrawBigNumber(58, gCharacterEditorPrimaryStatY[stat], 0, value, 0, gCharacterEditorWindow);
-        blitBufferToBuffer(_editorBackgroundFrmImage.getData() + off, kPrimaryStatDescriptionWidth, fontGetLineHeight(), 640, gCharacterEditorWindowBuffer + off, 640);
+        blitBufferToBuffer(characterEditorBackgroundData() + off, kPrimaryStatDescriptionWidth, fontGetLineHeight(), 640, gCharacterEditorWindowBuffer + off, 640);
 
         value = critterGetStat(gDude, stat);
         if (value > 10) {
@@ -2631,7 +2678,7 @@ static void characterEditorDrawDerivedStats()
 
     y = 46;
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + 640 * y + 194, 118, 108, 640, gCharacterEditorWindowBuffer + 640 * y + 194, 640);
+    blitBufferToBuffer(characterEditorBackgroundData() + 640 * y + 194, 118, 108, 640, gCharacterEditorWindowBuffer + 640 * y + 194, 640);
 
     // Hit Points
     if (characterEditorSelectedItem == EDITOR_HIT_POINTS) {
@@ -2750,7 +2797,7 @@ static void characterEditorDrawDerivedStats()
 
     y = 179;
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + 640 * y + 194, 116, 130, 640, gCharacterEditorWindowBuffer + 640 * y + 194, 640);
+    blitBufferToBuffer(characterEditorBackgroundData() + 640 * y + 194, 116, 130, 640, gCharacterEditorWindowBuffer + 640 * y + 194, 640);
 
     // Armor Class
     if (characterEditorSelectedItem == EDITOR_FIRST_DERIVED_STAT + EDITOR_DERIVED_STAT_ARMOR_CLASS) {
@@ -2938,30 +2985,33 @@ static void characterEditorDrawSkills(int a1)
         gCharacterEditorSliderPlusBtn = -1;
     }
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + 370, 270, 252, 640, gCharacterEditorWindowBuffer + 370, 640);
+    // SFALL: hero appearance moves the skills to the right, by a different
+    // amount for each part, to make room for the player's figure.
+    int skillsX = 370 + characterEditorAppearanceShift(76);
+    blitBufferToBuffer(characterEditorBackgroundData() + skillsX, 640 - skillsX, 252, 640, gCharacterEditorWindowBuffer + skillsX, 640);
 
     fontSetCurrent(103);
 
     // SKILLS
     str = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 117);
-    fontDrawText(gCharacterEditorWindowBuffer + 640 * 5 + 380, str, 640, 640, COLOR_DARK_YELLOW);
+    fontDrawText(gCharacterEditorWindowBuffer + 640 * 5 + 380 + characterEditorAppearanceShift(68), str, 640, 640, COLOR_DARK_YELLOW);
 
     if (!gCharacterEditorIsCreationMode) {
         // SKILL POINTS
         str = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 112);
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * 233 + 400, str, 640, 640, COLOR_DARK_YELLOW);
+        fontDrawText(gCharacterEditorWindowBuffer + 640 * 233 + 400 + characterEditorAppearanceShift(36), str, 640, 640, COLOR_DARK_YELLOW);
 
         value = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
-        characterEditorDrawBigNumber(522, 228, 0, value, 0, gCharacterEditorWindow);
+        characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, 0, value, 0, gCharacterEditorWindow);
     } else {
         // TAG SKILLS
         str = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 138);
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * 233 + 422, str, 640, 640, COLOR_DARK_YELLOW);
+        fontDrawText(gCharacterEditorWindowBuffer + 640 * 233 + 422 + characterEditorAppearanceShift(36), str, 640, 640, COLOR_DARK_YELLOW);
 
         if (a1 == 2 && !gCharacterEditorIsSkillsFirstDraw) {
-            characterEditorDrawBigNumber(522, 228, ANIMATE, gCharacterEditorTaggedSkillCount, gCharacterEditorOldTaggedSkillCount, gCharacterEditorWindow);
+            characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, ANIMATE, gCharacterEditorTaggedSkillCount, gCharacterEditorOldTaggedSkillCount, gCharacterEditorWindow);
         } else {
-            characterEditorDrawBigNumber(522, 228, 0, gCharacterEditorTaggedSkillCount, 0, gCharacterEditorWindow);
+            characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, 0, gCharacterEditorTaggedSkillCount, 0, gCharacterEditorWindow);
             gCharacterEditorIsSkillsFirstDraw = 0;
         }
     }
@@ -2987,12 +3037,12 @@ static void characterEditorDrawSkills(int a1)
         }
 
         str = skillGetName(skill);
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 380, str, 640, 640, color);
+        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 380 + characterEditorAppearanceShift(68), str, 640, 640, color);
 
         value = skillGetValue(gDude, skill);
         snprintf(valueString, sizeof(valueString), "%d%%", value);
 
-        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 573, valueString, 640, 640, color);
+        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 573 + characterEditorAppearanceShift(10), valueString, 640, 640, color);
 
         y += fontGetLineHeight() + 1;
     }
@@ -3006,14 +3056,14 @@ static void characterEditorDrawSkills(int a1)
             _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getWidth(),
             _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getHeight(),
             _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getWidth(),
-            gCharacterEditorWindowBuffer + 640 * (y + 16) + 592,
+            gCharacterEditorWindowBuffer + 640 * (y + 16) + 592 + characterEditorAppearanceShift(3),
             640);
 
         if (a1 == 0) {
             if (gCharacterEditorSliderPlusBtn == -1) {
                 gCharacterEditorSliderPlusBtn = buttonCreate(
                     gCharacterEditorWindow,
-                    614,
+                    614 + characterEditorAppearanceShift(3),
                     gCharacterEditorSkillValueAdjustmentSliderY - 7,
                     _editorFrmImages[EDITOR_GRAPHIC_SLIDER_PLUS_ON].getWidth(),
                     _editorFrmImages[EDITOR_GRAPHIC_SLIDER_PLUS_ON].getHeight(),
@@ -3031,7 +3081,7 @@ static void characterEditorDrawSkills(int a1)
             if (gCharacterEditorSliderMinusBtn == -1) {
                 gCharacterEditorSliderMinusBtn = buttonCreate(
                     gCharacterEditorWindow,
-                    614,
+                    614 + characterEditorAppearanceShift(3),
                     gCharacterEditorSkillValueAdjustmentSliderY + 4 - 12 + _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_ON].getHeight(),
                     _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_ON].getWidth(),
                     _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_OFF].getHeight(),
@@ -3062,7 +3112,7 @@ static void characterEditorDrawCard()
     constexpr int CARD_X = 345;
     constexpr int CARD_Y = 267;
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + (STRIDE * CARD_Y) + CARD_X, 295, 170, STRIDE, gCharacterEditorWindowBuffer + (CARD_Y * STRIDE) + CARD_X, STRIDE);
+    blitBufferToBuffer(characterEditorBackgroundData() + (STRIDE * CARD_Y) + CARD_X, 295, 170, STRIDE, gCharacterEditorWindowBuffer + (CARD_Y * STRIDE) + CARD_X, STRIDE);
 
     auto drawMsgCard = [&](SkillDexFrmId fid, int titleId, int descId) {
         const char* title = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, titleId);
@@ -4680,9 +4730,334 @@ static void characterEditorRegisterInfoAreas()
 
     buttonCreate(gCharacterEditorWindow, 191, 41, 122, 110, -1, -1, 528, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
     buttonCreate(gCharacterEditorWindow, 191, 175, 122, 135, -1, -1, 529, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
-    buttonCreate(gCharacterEditorWindow, 376, 5, 223, 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
-    buttonCreate(gCharacterEditorWindow, 370, 27, 223, 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
-    buttonCreate(gCharacterEditorWindow, 396, 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+    buttonCreate(gCharacterEditorWindow, 376 + characterEditorAppearanceShift(68), 5, 223 - characterEditorAppearanceShift(68), 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+    buttonCreate(gCharacterEditorWindow, 370 + characterEditorAppearanceShift(76), 27, 223 - characterEditorAppearanceShift(66), 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+    buttonCreate(gCharacterEditorWindow, 396 + characterEditorAppearanceShift(30), 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+
+    // SFALL: hero appearance. The race and style titles, and the arrows to
+    // pick them with while the character is being created (0x43A788).
+    if (heroAppearanceIsEnabled()) {
+        buttonCreate(gCharacterEditorWindow, 332, 0, 82, 32, -1, -1, APPEARANCE_RACE_BTN_CODE, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+        buttonCreate(gCharacterEditorWindow, 332, 226, 82, 32, -1, -1, APPEARANCE_STYLE_BTN_CODE, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+
+        if (gCharacterEditorIsCreationMode && heroAppearanceHasRaces()) {
+            buttonCreateWithFrm(gCharacterEditorWindow, 348, 37, -1, -1, -1, APPEARANCE_RACE_PREVIOUS_BTN_CODE, InterfaceFrameId::LeftArrowUp, InterfaceFrameId::LeftArrowDown, {}, BUTTON_FLAG_TRANSPARENT);
+            buttonCreateWithFrm(gCharacterEditorWindow, 374, 37, -1, -1, -1, APPEARANCE_RACE_NEXT_BTN_CODE, InterfaceFrameId::RightArrowUp, InterfaceFrameId::RightArrowDown, {}, BUTTON_FLAG_TRANSPARENT);
+        }
+
+        if (gCharacterEditorIsCreationMode && heroAppearanceHasStyles()) {
+            buttonCreateWithFrm(gCharacterEditorWindow, 348, 199, -1, -1, -1, APPEARANCE_STYLE_PREVIOUS_BTN_CODE, InterfaceFrameId::LeftArrowUp, InterfaceFrameId::LeftArrowDown, {}, BUTTON_FLAG_TRANSPARENT);
+            buttonCreateWithFrm(gCharacterEditorWindow, 374, 199, -1, -1, -1, APPEARANCE_STYLE_NEXT_BTN_CODE, InterfaceFrameId::RightArrowUp, InterfaceFrameId::RightArrowDown, {}, BUTTON_FLAG_TRANSPARENT);
+        }
+    }
+}
+
+static unsigned char* characterEditorBackgroundData()
+{
+    if (!gCharacterEditorAppearanceBackground.empty()) {
+        return gCharacterEditorAppearanceBackground.data();
+    }
+
+    return _editorBackgroundFrmImage.getData();
+}
+
+static int characterEditorAppearanceShift(int shift)
+{
+    return heroAppearanceIsEnabled() ? shift : 0;
+}
+
+// SFALL: hero appearance. AppChCrt.frm / AppChEdt.frm if the game has them,
+// else the stock background with a column for the player's figure made out
+// of pieces of other windows (0x432B92).
+static void characterEditorAppearanceBackgroundInit()
+{
+    if (!heroAppearanceIsEnabled()) {
+        return;
+    }
+
+    constexpr int kPitch = EDITOR_WINDOW_WIDTH;
+    const unsigned char* stock = _editorBackgroundFrmImage.getData();
+
+    gCharacterEditorAppearanceBackground.assign(stock, stock + kPitch * EDITOR_WINDOW_HEIGHT);
+    unsigned char* background = gCharacterEditorAppearanceBackground.data();
+
+    FrmImage frmImage;
+    if (frmImage.lock(OBJ_TYPE_INTERFACE, gCharacterEditorIsCreationMode ? "AppChCrt.frm" : "AppChEdt.frm")
+        && frmImage.getWidth() >= kPitch
+        && frmImage.getHeight() >= EDITOR_WINDOW_HEIGHT) {
+        blitBufferToBuffer(frmImage.getData(), kPitch, EDITOR_WINDOW_HEIGHT, frmImage.getWidth(), background, kPitch);
+    } else {
+        // The tag skills counter one place to the right, a blank piece of
+        // its bar over where it was.
+        blitBufferToBuffer(stock + kPitch * 228 + 519, 38, 26, kPitch, background + kPitch * 228 + 555, kPitch);
+        blitBufferToBuffer(stock + kPitch * 228 + 460, 38, 26, kPitch, background + kPitch * 228 + 519, kPitch);
+
+        // The button rail of the skills, and the shadow of the title.
+        blitBufferToBuffer(stock + 332, 36, 258, kPitch, background + 408, kPitch);
+        blitBufferToBuffer(stock + kPitch * 233 + 331, 6, 32, kPitch, background + kPitch * 6 + 330, kPitch);
+
+        // The figure's frame, from the "use item on" window.
+        frmImage.unlock();
+        if (frmImage.lock(InterfaceFrameId::UseItemOnWindow) && frmImage.getWidth() >= 244 && frmImage.getHeight() >= 266) {
+            int pitch = frmImage.getWidth();
+            blitBufferToBuffer(frmImage.getData() + pitch * 20 + 163, 81, 132, pitch, background + kPitch * 63 + 331, kPitch);
+            blitBufferToBuffer(frmImage.getData() + pitch * 228 + 154, 79, 31, pitch, background + kPitch * 32 + 331, kPitch);
+            blitBufferToBuffer(frmImage.getData() + pitch * 236 + 158, 79, 30, pitch, background + kPitch * 195 + 331, kPitch);
+        }
+
+        // The two titles: the sex button, cut out with its mask.
+        frmImage.unlock();
+        FrmImage maskFrmImage;
+        if (frmImage.lock(InterfaceFrameId::CharacterEditorSexOff) && frmImage.getWidth() >= 80 && frmImage.getHeight() >= 32
+            && maskFrmImage.lock(InterfaceFrameId::CharacterEditorSexMask) && maskFrmImage.getWidth() >= 80 && maskFrmImage.getHeight() >= 28) {
+            unsigned char title[80 * 32];
+            blitBufferToBuffer(frmImage.getData(), 80, 32, frmImage.getWidth(), title, 80);
+
+            for (int y = 0; y < 28; y++) {
+                const unsigned char* mask = maskFrmImage.getData() + maskFrmImage.getWidth() * y;
+                for (int x = 0; x < 80; x++) {
+                    if (mask[x] != 0x39) {
+                        title[80 * y + x] = mask[x];
+                    }
+                }
+            }
+
+            for (int y = 29; y < 32; y++) {
+                memset(title + 80 * y + 76, 0, 4);
+            }
+
+            blitBufferToBufferTrans(title, 80, 32, 80, background + 332, kPitch);
+            blitBufferToBufferTrans(title, 80, 32, 80, background + kPitch * 225 + 332, kPitch);
+        }
+
+        // What the arrows sit on, from the character selector.
+        frmImage.unlock();
+        if (gCharacterEditorIsCreationMode
+            && (heroAppearanceHasRaces() || heroAppearanceHasStyles())
+            && frmImage.lock(InterfaceFrameId::CharacterSelectorBackground)
+            && frmImage.getWidth() >= 350
+            && frmImage.getHeight() >= 339) {
+            const unsigned char* plate = frmImage.getData() + frmImage.getWidth() * 319 + 281;
+            if (heroAppearanceHasRaces()) {
+                blitBufferToBuffer(plate, 69, 20, frmImage.getWidth(), background + kPitch * 36 + 337, kPitch);
+            }
+            if (heroAppearanceHasStyles()) {
+                blitBufferToBuffer(plate, 69, 20, frmImage.getWidth(), background + kPitch * 198 + 337, kPitch);
+            }
+        }
+    }
+
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(103);
+
+    char text[64];
+    heroAppearanceGetText(HERO_APPEARANCE_TEXT_RACE, text, sizeof(text));
+    int textWidth = fontGetStringWidth(text);
+    fontDrawText(background + kPitch * 6 + 372 - textWidth / 2, text, textWidth, kPitch, COLOR_DARK_YELLOW);
+
+    heroAppearanceGetText(HERO_APPEARANCE_TEXT_STYLE, text, sizeof(text));
+    textWidth = fontGetStringWidth(text);
+    fontDrawText(background + kPitch * 231 + 372 - textWidth / 2, text, textWidth, kPitch, COLOR_DARK_YELLOW);
+
+    fontSetCurrent(oldFont);
+
+    gCharacterEditorAppearanceRotationTimestamp = 0;
+}
+
+static void characterEditorAppearanceDrawNote(bool isStyle)
+{
+    heroAppearanceDrawNote(isStyle, gCharacterEditorWindowBuffer, EDITOR_WINDOW_WIDTH, APPEARANCE_NOTE_X, APPEARANCE_NOTE_Y, characterEditorBackgroundData(), EDITOR_WINDOW_WIDTH);
+    gCharacterEditorCardFrmId = SkillDexFrameId::Invalid;
+}
+
+// SFALL: hero appearance. The player's figure, turning (DrawPCConsole).
+static void characterEditorAppearanceDrawBody()
+{
+    if (getTicksBetween(_frame_time, gCharacterEditorAppearanceRotationTimestamp) <= kHeroAppearanceRotationDelay) {
+        return;
+    }
+
+    gCharacterEditorAppearanceRotationTimestamp = _frame_time;
+    gCharacterEditorAppearanceRotation = (gCharacterEditorAppearanceRotation + 1) % ROTATION_COUNT;
+
+    int offset = EDITOR_WINDOW_WIDTH * APPEARANCE_BODY_Y + APPEARANCE_BODY_X;
+    blitBufferToBuffer(characterEditorBackgroundData() + offset, 70, 102, EDITOR_WINDOW_WIDTH, gCharacterEditorWindowBuffer + offset, EDITOR_WINDOW_WIDTH);
+    heroAppearanceDrawBody(gDude->fid, gCharacterEditorAppearanceRotation, gCharacterEditorWindowBuffer, APPEARANCE_BODY_X, APPEARANCE_BODY_Y, EDITOR_WINDOW_WIDTH);
+
+    windowRefresh(gCharacterEditorWindow);
+}
+
+// SFALL: hero appearance. Handles the race and style buttons and keeps the
+// figure turning (CheckCharButtons). Returns the event for the editor, or
+// one of the appearance codes when there is nothing left for it to do.
+static int characterEditorAppearanceHandleInput(int keyCode)
+{
+    enum {
+        REDRAW_NONE,
+        REDRAW_RACE_PICKED,
+        REDRAW_STYLE_PICKED,
+        REDRAW_RACE_SELECTED,
+        REDRAW_STYLE_SELECTED,
+        REDRAW_REFUSED,
+    };
+
+    int redraw = REDRAW_NONE;
+    Editor selectedItem = characterEditorSelectedItem;
+
+    if (selectedItem == EDITOR_RACE_LEFT || selectedItem == EDITOR_STYLE_LEFT) {
+        // The editor was closed on a race or style note: show it again.
+        characterEditorSelectedItem = selectedItem == EDITOR_RACE_LEFT ? EDITOR_RACE : EDITOR_STYLE;
+        gCharacterEditorCardDrawn = true;
+        characterEditorAppearanceDrawNote(selectedItem == EDITOR_STYLE_LEFT);
+    } else if (selectedItem == EDITOR_RACE || selectedItem == EDITOR_STYLE) {
+        switch (keyCode) {
+        case KEY_ARROW_LEFT:
+            if (gCharacterEditorIsCreationMode) {
+                keyCode = selectedItem == EDITOR_RACE ? APPEARANCE_RACE_PREVIOUS_BTN_CODE : APPEARANCE_STYLE_PREVIOUS_BTN_CODE;
+            }
+            break;
+        case KEY_ARROW_RIGHT:
+            if (gCharacterEditorIsCreationMode) {
+                keyCode = selectedItem == EDITOR_RACE ? APPEARANCE_RACE_NEXT_BTN_CODE : APPEARANCE_STYLE_NEXT_BTN_CODE;
+            }
+            break;
+        case KEY_ARROW_UP:
+        case KEY_ARROW_DOWN:
+            keyCode = selectedItem == EDITOR_RACE ? APPEARANCE_STYLE_BTN_CODE : APPEARANCE_RACE_BTN_CODE;
+            break;
+        case KEY_RETURN:
+        case KEY_ESCAPE:
+        case 500:
+        case KEY_UPPERCASE_D:
+        case KEY_LOWERCASE_D:
+        case 502:
+        case KEY_UPPERCASE_C:
+        case KEY_LOWERCASE_C:
+            characterEditorSelectedItem = selectedItem == EDITOR_RACE ? EDITOR_RACE_LEFT : EDITOR_STYLE_LEFT;
+            break;
+        }
+    }
+
+    int race = heroAppearanceGetRace();
+    int style = heroAppearanceGetStyle();
+
+    switch (keyCode) {
+    case KEY_TAB:
+        // From the skills the selection goes on to the race.
+        if (selectedItem < EDITOR_FIRST_SKILL || selectedItem > EDITOR_LAST_SKILL) {
+            break;
+        }
+        keyCode = APPEARANCE_RACE_BTN_CODE;
+        // FALLTHROUGH
+    case APPEARANCE_RACE_BTN_CODE:
+        if (selectedItem != EDITOR_RACE) {
+            characterEditorSelectedItem = EDITOR_RACE;
+            redraw = REDRAW_RACE_SELECTED;
+        }
+        break;
+    case APPEARANCE_STYLE_BTN_CODE:
+        if (selectedItem != EDITOR_STYLE) {
+            characterEditorSelectedItem = EDITOR_STYLE;
+            redraw = REDRAW_STYLE_SELECTED;
+        }
+        break;
+    case APPEARANCE_RACE_PREVIOUS_BTN_CODE:
+        if (race == 0) {
+            redraw = REDRAW_REFUSED;
+            break;
+        }
+
+        race--;
+        style = 0;
+        if (heroAppearanceLoadArt(race, style) != 0) {
+            race = 0;
+            heroAppearanceLoadArt(race, style);
+        }
+        redraw = REDRAW_RACE_PICKED;
+        break;
+    case APPEARANCE_RACE_NEXT_BTN_CODE:
+        if (heroAppearanceLoadArt(race + 1, 0) != 0) {
+            heroAppearanceLoadArt(race, style);
+            redraw = REDRAW_REFUSED;
+        } else {
+            race++;
+            style = 0;
+            redraw = REDRAW_RACE_PICKED;
+        }
+        break;
+    case APPEARANCE_STYLE_PREVIOUS_BTN_CODE:
+        if (style == 0) {
+            redraw = REDRAW_REFUSED;
+            break;
+        }
+
+        style--;
+        if (heroAppearanceLoadArt(race, style) != 0) {
+            style = 0;
+            heroAppearanceLoadArt(race, style);
+        }
+        redraw = REDRAW_STYLE_PICKED;
+        break;
+    case APPEARANCE_STYLE_NEXT_BTN_CODE:
+        if (heroAppearanceLoadArt(race, style + 1) != 0) {
+            heroAppearanceLoadArt(race, style);
+            redraw = REDRAW_REFUSED;
+        } else {
+            style++;
+            redraw = REDRAW_STYLE_PICKED;
+        }
+        break;
+    }
+
+    heroAppearanceSetCurrent(race, style);
+
+    switch (redraw) {
+    case REDRAW_NONE:
+        break;
+    case REDRAW_REFUSED:
+        soundPlayFile("IB3LU1X1");
+        return keyCode;
+    case REDRAW_RACE_PICKED:
+    case REDRAW_STYLE_PICKED:
+        characterEditorSelectedItem = redraw == REDRAW_RACE_PICKED ? EDITOR_RACE : EDITOR_STYLE;
+        soundPlayFile("ib3p1xx1");
+        break;
+    case REDRAW_RACE_SELECTED:
+    case REDRAW_STYLE_SELECTED:
+        soundPlayFile("ISDXXXX1");
+        break;
+    }
+
+    if (redraw != REDRAW_NONE) {
+        // The highlight leaves whatever was selected before.
+        characterEditorDrawPrimaryStat(PRIMARY_STAT_COUNT, 0, 0);
+        characterEditorDrawOptionalTraits();
+        characterEditorDrawSkills(0);
+        characterEditorDrawPcStats();
+        characterEditorDrawFolders();
+        characterEditorDrawDerivedStats();
+        characterEditorAppearanceDrawNote(redraw == REDRAW_STYLE_PICKED || redraw == REDRAW_STYLE_SELECTED);
+    }
+
+    characterEditorAppearanceDrawBody();
+
+    return keyCode;
+}
+
+// SFALL: hero appearance. The other sex starts as race 0, style 0
+// (0x4322E8).
+static void characterEditorAppearanceGenderChanged(int oldGender)
+{
+    if (!heroAppearanceIsEnabled() || critterGetStat(gDude, STAT_GENDER) == oldGender) {
+        return;
+    }
+
+    heroAppearanceReset();
+    _proto_dude_update_gender();
+
+    if (characterEditorSelectedItem == EDITOR_RACE || characterEditorSelectedItem == EDITOR_STYLE) {
+        characterEditorAppearanceDrawNote(characterEditorSelectedItem == EDITOR_STYLE);
+    }
 }
 
 // copy character to editor
@@ -5157,7 +5532,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                 flags = 0;
             }
 
-            characterEditorDrawBigNumber(522, 228, flags, pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS), unspentSp, gCharacterEditorWindow);
+            characterEditorDrawBigNumber(522 + characterEditorAppearanceShift(36), 228, flags, pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS), unspentSp, gCharacterEditorWindow);
 
             windowRefresh(gCharacterEditorWindow);
         }
@@ -5274,7 +5649,7 @@ static void characterEditorDrawOptionalTraits()
         selectedTrait = static_cast<Trait>(characterEditorSelectedItem - EDITOR_FIRST_TRAIT);
     }
 
-    blitBufferToBuffer(_editorBackgroundFrmImage.getData() + 640 * 353 + 47, 245, 100, 640, gCharacterEditorWindowBuffer + 640 * 353 + 47, 640);
+    blitBufferToBuffer(characterEditorBackgroundData() + 640 * 353 + 47, 245, 100, 640, gCharacterEditorWindowBuffer + 640 * 353 + 47, 640);
 
     fontSetCurrent(101);
 
@@ -7010,7 +7385,7 @@ static void characterEditorFolderViewScroll(int direction)
 
     if (characterEditorSelectedItem >= EDITOR_PERK_KARMA_KILLS && characterEditorSelectedItem < EDITOR_HIT_POINTS) {
         blitBufferToBuffer(
-            _editorBackgroundFrmImage.getData() + 640 * 267 + 345,
+            characterEditorBackgroundData() + 640 * 267 + 345,
             295,
             170,
             640,

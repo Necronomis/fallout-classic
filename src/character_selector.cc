@@ -28,6 +28,7 @@
 #include "preferences.h"
 #include "proto.h"
 #include "settings.h"
+#include "sfall_hero_appearance.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -208,6 +209,14 @@ int characterSelectorOpen()
         case KEY_UPPERCASE_C:
         case KEY_LOWERCASE_C:
             _ResetPlayer();
+            // SFALL: hero appearance. A new character starts as race 0,
+            // style 0 (0x4A7405).
+            if (heroAppearanceIsEnabled()) {
+                if (heroAppearanceGetRace() != 0 || heroAppearanceGetStyle() != 0) {
+                    heroAppearanceReset();
+                }
+                _proto_dude_update_gender();
+            }
             if (characterEditorShow(1) == 0) {
                 rc = 2;
                 done = true;

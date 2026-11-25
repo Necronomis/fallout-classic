@@ -573,6 +573,13 @@ ConstBuffer2D artGetFrameBuffer(const Art* art, int frame, Rotation rotation);
 CritterFrameId _art_alias_num(CritterFrameId index);
 int artCritterFrmIdShouldRun(const FrmId& frmId);
 int artListIndex(ObjectType objectType, const char* name);
+
+// SFALL: hero appearance. Number of entries in critters.lst before the
+// player's copies, or 0 when the mod is off.
+int artGetHeroCritterBase();
+// A critter fid moved into the player's half of the list, and back.
+int artHeroFid(int fid);
+int artPlainFid(int fid);
 Art* artLoad(const char* path);
 int artRead(const char* path, unsigned char* data, size_t size);
 int artWrite(const char* path, unsigned char* data);

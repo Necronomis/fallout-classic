@@ -42,6 +42,7 @@
 #include "sfall_filesystem.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
+#include "sfall_hero_appearance.h"
 #include "sfall_ini.h"
 #include "sfall_kb_helpers.h"
 #include "sfall_lists.h"
@@ -1360,7 +1361,6 @@ static void op_get_light_level(Program* program)
     programStackPushInteger(program, lightGetAmbientIntensity());
 }
 
-// note: might need to be updated when Hero Appearance is implemented
 static void op_refresh_pc_art(Program* program)
 {
     if (gDude == nullptr) {
@@ -2386,16 +2386,22 @@ static void op_fs_delete(Program* program)
     sfallFileSystemDelete(id);
 }
 
+static void op_hero_select_win(Program* program)
+{
+    int isStyle = programStackPopInteger(program);
+    heroAppearanceSelectWindow(isStyle != 0);
+}
+
 static void op_set_hero_style(Program* program)
 {
     int style = programStackPopInteger(program);
-    programPrintError("set_hero_style: not implemented!");
+    heroAppearanceSetStyle(style);
 }
 
 static void op_set_hero_race(Program* program)
 {
     int race = programStackPopInteger(program);
-    programPrintError("set_hero_race: not implemented!");
+    heroAppearanceSetRace(race);
 }
 
 // Note: opcodes should pop arguments off the stack in reverse order
@@ -2839,6 +2845,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8212, op_get_version_patch);
 
     // 0x8213 - void hero_select_win(int)
+    interpreterRegisterOpcode(0x8213, op_hero_select_win);
     // 0x8214 - void set_hero_race(int style)
     interpreterRegisterOpcode(0x8214, op_set_hero_race);
     // 0x8215 - void set_hero_style(int style)
