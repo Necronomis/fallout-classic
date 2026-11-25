@@ -6,6 +6,7 @@
 #include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
+#include "content_config.h"
 #include "debug.h"
 #include "delay.h"
 #include "draw.h"
@@ -920,6 +921,36 @@ int preferencesLoad(File* stream)
     float textBaseDelay;
     float brightness;
     float mouseSensitivity;
+
+    // SFALL: SkipLoadingGameSettings (0x493421). The player's preferences
+    // stay as they are; the save still sets the two difficulty levels unless
+    // the setting is 2.
+    int skipLoading = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "skip_loading_game_settings", &skipLoading, 0);
+    if (skipLoading != 0) {
+        _SetSystemPrefs();
+
+        GameDifficulty gameDifficulty;
+        CombatDifficulty combatDifficulty;
+        if (fileReadInt32Enum<GameDifficulty>(stream, &gameDifficulty) == -1) goto err;
+        if (fileReadInt32Enum<CombatDifficulty>(stream, &combatDifficulty) == -1) goto err;
+
+        // The other eighteen values, all four bytes each.
+        for (int index = 0; index < 18; index++) {
+            int skipped;
+            if (fileReadInt32(stream, &skipped) == -1) goto err;
+        }
+
+        if (skipLoading != 2) {
+            gPreferencesGameDifficulty1 = gameDifficulty;
+            gPreferencesCombatDifficulty1 = combatDifficulty;
+        }
+
+        _JustUpdate_();
+        _SavePrefs(0);
+
+        return 0;
+    }
 
     preferencesSetDefaults(false);
 

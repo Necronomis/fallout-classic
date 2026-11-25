@@ -47,7 +47,7 @@ void _combat_display(Attack* attack);
 void _combat_anim_begin();
 void _combat_anim_finished();
 CombatBadShot _combat_check_bad_shot(Object* attacker, Object* defender, HitMode hitMode, bool aiming);
-bool _combat_to_hit(Object* target, int* accuracy);
+bool _combat_to_hit(Object* target, int* accuracy, bool* afterMove = nullptr);
 void _combat_attack_this(Object* target);
 void _combat_outline_on();
 void _combat_outline_off();

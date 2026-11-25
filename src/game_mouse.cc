@@ -846,12 +846,15 @@ void gameMouseRefresh()
                     Color color;
                     int accuracy;
                     char formattedAccuracy[8];
-                    if (_combat_to_hit(pointedObject, &accuracy)) {
+                    bool afterMove;
+                    if (_combat_to_hit(pointedObject, &accuracy, &afterMove)) {
                         snprintf(formattedAccuracy, sizeof(formattedAccuracy), "%d%%", accuracy);
 
                         if (pointedObjectIsCritter) {
                             if (pointedObject->data.critter.combat.team != 0) {
-                                color = COLOR_WHITE;
+                                // SFALL: AutoMoveToAttack (0x44BBD2). Yellow
+                                // when the player has to walk up first.
+                                color = afterMove ? COLOR_LIGHT_GOLD : COLOR_WHITE;
                             } else {
                                 color = COLOR_LIGHT_ORANGE;
                             }

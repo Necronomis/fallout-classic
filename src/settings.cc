@@ -418,6 +418,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(move_landing_marker);
     SETTING_P(middle_mouse_key, clamp(0, 255));
     SETTING_P(item_fast_move_key, clamp(0, 255));
+    SETTING_P(reload_weapon_key, clamp(0, 255));
 #undef SECT
 
     if (isMapper) {

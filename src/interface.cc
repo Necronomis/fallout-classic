@@ -12,6 +12,7 @@
 #include "color.h"
 #include "combat.h"
 #include "config.h"
+#include "content_config.h"
 #include "critter.h"
 #include "cycle.h"
 #include "debug.h"
@@ -1416,6 +1417,41 @@ void _intface_use_item()
     }
 }
 
+// SFALL: ReloadWeaponKey. Reloads the weapon in the active hand and puts its
+// action back to what it was; any other item is used.
+void interfaceReloadActiveItem()
+{
+    if (gInterfaceBarWindow == -1) {
+        return;
+    }
+
+    InterfaceItemState* itemState = &(gInterfaceItemStates[gInterfaceCurrentHand]);
+    if (itemState->item == nullptr) {
+        return;
+    }
+
+    if (itemGetType(itemState->item) != ITEM_TYPE_WEAPON) {
+        _intface_use_item();
+        return;
+    }
+
+    if (ammoGetCapacity(itemState->item) == ammoGetQuantity(itemState->item)) {
+        return;
+    }
+
+    InterfaceItemAction previousAction = itemState->action;
+    itemState->action = INTERFACE_ITEM_ACTION_RELOAD;
+    _intface_use_item();
+
+    if (previousAction != INTERFACE_ITEM_ACTION_RELOAD) {
+        // The cycle steps forward onto the previous action.
+        itemState->action = previousAction > INTERFACE_ITEM_ACTION_USE
+            ? static_cast<InterfaceItemAction>(previousAction - 1)
+            : INTERFACE_ITEM_ACTION_SECONDARY_AIMING;
+        interfaceCycleItemAction();
+    }
+}
+
 // 0x45F7FC intface_is_item_right_hand
 Hand interfaceGetCurrentHand()
 {
@@ -2285,6 +2321,16 @@ static int _intface_item_reload()
         return -1;
     }
 
+    // SFALL: PlayIdleAnimOnReload (0x460B8C).
+    bool idleAnimOnReload = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", &idleAnimOnReload, false);
+    if (idleAnimOnReload) {
+        reg_anim_clear(gDude);
+        reg_anim_begin(ANIMATION_REQUEST_UNRESERVED);
+        animationRegisterAnimate(gDude, ANIM_STAND, 0);
+        reg_anim_end();
+    }
+
     const char* sfx = sfxBuildWeaponName(WeaponSoundEffect::Ready, gInterfaceItemStates[gInterfaceCurrentHand].item, HIT_MODE_RIGHT_WEAPON_PRIMARY, nullptr);
     soundPlayFile(sfx);
 
@@ -2315,6 +2361,21 @@ static void interfaceRenderCounterAnimationStep(unsigned char* src, unsigned cha
 // 0x460BA0 intface_rotate_numbers
 static void interfaceRenderCounter(int x, int y, int previousValue, int value, int offset, int delay)
 {
+    // SFALL: SpeedInterfaceCounterAnims. 1 - the counter rolls one step, from
+    // the value next to the new one (from zero when the new one is negative
+    // and lower); 2 - no roll (0x460BA1, 0x460BB6).
+    int counterAnims = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", &counterAnims, 0);
+    if (counterAnims == 1) {
+        if (previousValue < value) {
+            previousValue = value - 1;
+        } else if (previousValue > value) {
+            previousValue = value >= 0 ? value + 1 : 0;
+        }
+    } else if (counterAnims == 2) {
+        delay = 0;
+    }
+
     if (value > 999) {
         value = 999;
     } else if (value < -999) {

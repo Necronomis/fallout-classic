@@ -12,6 +12,7 @@
 #include "art.h"
 #include "color.h"
 #include "combat.h"
+#include "content_config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -283,9 +284,19 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
         scriptOverrides = scriptProcResult != 0;
     }
 
+    // SFALL: FullItemDescInBarter (0x49B452). The barter screen shows one
+    // message at a time, so the details of a weapon or ammo replace its
+    // description there; with the setting they follow it, the description
+    // cut at 160 characters.
+    std::string barterDescription;
+    bool fullItemDescInBarter = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_ITEMS_SECTION, "full_item_desc_in_barter", &fullItemDescInBarter, false);
+    fullItemDescInBarter = fullItemDescInBarter && fn == gameDialogRenderSupplementaryMessage;
+
     if (!scriptOverrides) {
         std::string hookDescription;
         if (scriptHooks_DescriptionObject(target, hookDescription)) {
+            barterDescription = hookDescription;
             fn(hookDescription.c_str());
         } else {
             char* description = objectGetDescription(target);
@@ -302,10 +313,21 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
                 fn(messageListItem.text);
             } else {
                 if (ProtoId(target).objectType() != OBJ_TYPE_CRITTER || !critterIsDead(target)) {
+                    barterDescription = description;
                     fn(description);
                 }
             }
         }
+    }
+
+    if (!fullItemDescInBarter) {
+        barterDescription.clear();
+    } else if (!barterDescription.empty()) {
+        if (barterDescription.length() > 160) {
+            barterDescription.resize(158);
+            barterDescription += "...";
+        }
+        barterDescription += ' ';
     }
 
     if (critter == nullptr || critter != gDude) {
@@ -523,7 +545,12 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
                 int ammoCapacity = ammoGetCapacity(target);
                 int ammoQuantity = ammoGetQuantity(target);
                 snprintf(formattedText, sizeof(formattedText), weaponMessageListItem.text, ammoQuantity, ammoCapacity, ammoName);
-                fn(formattedText);
+                if (!barterDescription.empty()) {
+                    barterDescription += formattedText;
+                    fn(barterDescription.c_str());
+                } else {
+                    fn(formattedText);
+                }
             }
         } else if (itemType == ITEM_TYPE_AMMO) {
             // SFALL: Fix ammo details when examining in barter screen.
@@ -579,7 +606,12 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
                 strcat(ammoFormattedText, ", ");
                 strcat(ammoFormattedText, formattedText);
                 strcat(ammoFormattedText, ".");
-                fn(ammoFormattedText);
+                if (!barterDescription.empty()) {
+                    barterDescription += ammoFormattedText;
+                    fn(barterDescription.c_str());
+                } else {
+                    fn(ammoFormattedText);
+                }
             } else {
                 fn(formattedText);
             }

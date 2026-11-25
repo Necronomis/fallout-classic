@@ -11,6 +11,7 @@
 #include "combat_ai.h"
 #include "combat_ai_defs.h"
 #include "config.h"
+#include "content_config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -1546,7 +1547,12 @@ static int partyMemberIncLevels(Object* forcedMember)
             continue;
         }
 
-        if (forcedMember == nullptr && levelMod != 0 && randomBetween(0, 100) > 100 * levelMod / memberDescription->level_up_every) {
+        // SFALL: NPCAutoLevel (0x495CFB). No roll: the member levels up as
+        // soon as it qualifies, still once per "level_up_every" cycle.
+        bool autoLevel = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "npc_auto_level", &autoLevel, false);
+
+        if (forcedMember == nullptr && levelMod != 0 && !autoLevel && randomBetween(0, 100) > 100 * levelMod / memberDescription->level_up_every) {
             continue;
         }
 
