@@ -32,6 +32,11 @@ bool sfallMemoryDrugHitPointsAnimate();
 // flags). Nevada's highlighting changes the low half while it is on.
 unsigned int sfallMemoryEggSkipFlags();
 
+// 0x410646 in pick_death_: the item whose kills burn like a fire weapon's, the
+// Molotov cocktail (pid 159). Olympus uses that pid for another item and
+// writes -1 here.
+int sfallMemoryFireDeathWeaponPid();
+
 // Whether |size| bytes at |address| are mapped.
 bool sfallMemoryIsMapped(unsigned int address, int size);
 

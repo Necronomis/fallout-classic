@@ -39,6 +39,7 @@
 #include "scripts.h"
 #include "sfall_animation.h"
 #include "sfall_arrays.h"
+#include "sfall_config.h"
 #include "sfall_filesystem.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
@@ -412,6 +413,75 @@ static void op_game_loaded(Program* program)
 {
     bool loaded = sfall_gl_scr_is_loaded(program);
     programStackPushInteger(program, loaded ? 1 : 0);
+}
+
+// graphics_funcs_available: whether the shader functions can be used. sfall
+// answers 0 outside its Direct3D 9 mode; there are no shaders here.
+static void op_graphics_funcs_available(Program* program)
+{
+    programStackPushInteger(program, 0);
+}
+
+// get_config_setting (sfall 5): an integer setting of sfall's own configuration
+// (ddraw.ini), by section and key, or |defaultValue| when it is not set.
+static void op_get_config_setting(Program* program)
+{
+    int defaultValue = programStackPopInteger(program);
+    ProgramValue keyValue = programStackPopValue(program);
+    ProgramValue sectionValue = programStackPopValue(program);
+
+    if (!keyValue.isString() || !sectionValue.isString()) {
+        programStackPushInteger(program, -1);
+        return;
+    }
+
+    const char* key = programGetString(program, keyValue.opcode, keyValue.integerValue);
+    const char* section = programGetString(program, sectionValue.opcode, sectionValue.integerValue);
+
+    int value;
+    configGetInt(&gSfallConfig, section, key, &value, defaultValue);
+    programStackPushInteger(program, value);
+}
+
+// array_key_exists (sfall 5): whether |key| is a key of the array.
+static void op_array_key_exists(Program* program)
+{
+    ProgramValue key = programStackPopValue(program);
+    ArrayId arrayId = programStackPopInteger(program);
+
+    bool exists = false;
+    int length = LenArray(arrayId);
+    for (int index = 0; index < length && !exists; index++) {
+        ProgramValue candidate = GetArrayKey(arrayId, index, program);
+        if (candidate.isString() && key.isString()) {
+            exists = strcmp(programGetString(program, candidate.opcode, candidate.integerValue),
+                         programGetString(program, key.opcode, key.integerValue))
+                == 0;
+        } else if (candidate.isInt() && key.isInt()) {
+            exists = candidate.integerValue == key.integerValue;
+        } else if (candidate.isFloat() && key.isFloat()) {
+            exists = candidate.floatValue == key.floatValue;
+        }
+    }
+
+    programStackPushInteger(program, exists ? 1 : 0);
+}
+
+// sfall 5: the value plus one. Its compiler writes "++" with it.
+static void op_increment(Program* program)
+{
+    ProgramValue value = programStackPopValue(program);
+    if (value.isFloat()) {
+        programStackPushFloat(program, value.floatValue + 1.0f);
+    } else {
+        programStackPushInteger(program, value.integerValue + 1);
+    }
+}
+
+// apply_heaveho_fix
+static void op_apply_heaveho_fix(Program* program)
+{
+    perkApplyHeaveHoTweak();
 }
 
 static void op_sneak_success(Program* program)
@@ -2509,6 +2579,7 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8164, op_game_loaded);
 
     // 0x8165 - bool graphics_funcs_available()
+    interpreterRegisterOpcode(0x8165, op_graphics_funcs_available);
     // 0x8166 - int  load_shader(string path)
     // 0x8167 - void free_shader(int ID)
     // 0x8168 - void activate_shader(int ID)
@@ -2651,6 +2722,8 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8256, op_get_array_key);
     // 0x8257 - int   arrayexpr(any key, any value)
     interpreterRegisterOpcode(0x8257, op_arrayexpr);
+    // 0x8258 - int   array_key_exists(int array, any key) (sfall 5)
+    interpreterRegisterOpcode(0x8258, op_array_key_exists);
 
     // 0x81a0 - void set_pickpocket_max(int percentage)
     // 0x81a1 - void set_hit_chance_max(int percentage)
@@ -2712,6 +2785,7 @@ void sfallOpcodesInit()
 
     // 0x81cb - void set_pyromaniac_mod(int bonus)
     // 0x81cc - void apply_heaveho_fix()
+    interpreterRegisterOpcode(0x81CC, op_apply_heaveho_fix);
     // 0x81cd - void set_swiftlearner_mod(int bonus)
     // 0x81ce - void set_hp_per_level_mod(int mod)
 
@@ -2991,6 +3065,11 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8280, op_sfall_func7);
     // 0x8281 - any sfall_func8(string funcName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
     interpreterRegisterOpcode(0x8281, op_sfall_func8);
+
+    // 0x8282 - int get_config_setting(string section, string key, int default) (sfall 5)
+    interpreterRegisterOpcode(0x8282, op_get_config_setting);
+    // 0x8285 - increment operator (sfall 5)
+    interpreterRegisterOpcode(0x8285, op_increment);
 
     // 0x827d - void register_hook_proc_spec(int hook, procedure proc)
     interpreterRegisterOpcode(0x827d, op_register_hook_proc);

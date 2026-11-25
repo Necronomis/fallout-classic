@@ -31,6 +31,8 @@ enum class PerkProperty {
 
 int perksInit();
 void perksReset();
+void perkApplyHeaveHoTweak();
+bool perkHasHeaveHoTweak();
 void perksExit();
 int perksLoad(File* stream);
 int perksSave(File* stream);

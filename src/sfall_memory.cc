@@ -54,6 +54,7 @@ namespace {
     unsigned short gQuickSaveSoundCode = 0x74B8; // mov eax, "ib1p1xx1" (EB 08 jumps over the call)
     unsigned char gDrugHitPointsAnimate = 1;
     unsigned int gEggSkipFlags = 0xFC000;
+    int gFireDeathWeaponPid = 159; // cmp dword [ebx + 0x64], 159
 
     // Single variables that are not plain memory here.
     struct Variable {
@@ -67,6 +68,7 @@ namespace {
         { 0x443B0D, [] { return static_cast<int>(gQuickSaveSoundCode); }, [](int value) { gQuickSaveSoundCode = static_cast<unsigned short>(value); }, 2 },
         { 0x479D39, [] { return static_cast<int>(gDrugHitPointsAnimate); }, [](int value) { gDrugHitPointsAnimate = static_cast<unsigned char>(value); }, 1 },
         { 0x48F404, [] { return static_cast<int>(gEggSkipFlags & 0xFFFF); }, [](int value) { gEggSkipFlags = (gEggSkipFlags & ~0xFFFFu) | (static_cast<unsigned int>(value) & 0xFFFF); }, 2 },
+        { 0x410646, [] { return gFireDeathWeaponPid; }, [](int value) { gFireDeathWeaponPid = value; } },
         // The inventory screen, for Nevada's inventory filter.
         { 0x59E96C, inventoryGetCurrentStack, nullptr }, // curr_stack
         { 0x59E948, inventoryGetTargetCurrentStack, nullptr }, // target_curr_stack
@@ -104,6 +106,11 @@ bool sfallMemoryDrugHitPointsAnimate()
 unsigned int sfallMemoryEggSkipFlags()
 {
     return gEggSkipFlags;
+}
+
+int sfallMemoryFireDeathWeaponPid()
+{
+    return gFireDeathWeaponPid;
 }
 
 bool sfallMemoryIsMapped(unsigned int address, int size)

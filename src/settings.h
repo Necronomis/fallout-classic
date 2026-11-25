@@ -79,6 +79,7 @@ struct SystemSettings {
     std::string master_patches_path = "data";
     std::string f2_res_dat_path = "f2_res.dat";
     std::string sfall_dat_path = "";
+    std::string sfall_patches_path = "";
     std::string critter_dat_path = "critter.dat";
     std::string critter_patches_path = "data";
     std::string language = ENGLISH;

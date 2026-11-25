@@ -34,6 +34,7 @@
 #include "random.h"
 #include "scripts.h"
 #include "settings.h"
+#include "sfall_memory.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
 #include "stat.h"
@@ -231,7 +232,8 @@ AnimationType pickDeathAnim(Object* attacker, Object* defender, Object* weapon, 
 
     DamageType damageType = weaponGetDamageType(attacker, weapon);
 
-    if (ProtoId(weapon) == ItemProtoTypeId::MolotovCocktail) {
+    // SFALL: the pid is a value scripts can write (see sfall_memory.h).
+    if (weapon != nullptr && weapon->pid == sfallMemoryFireDeathWeaponPid()) {
         normalViolenceLevelDamageThreshold = 5;
         maximumBloodViolenceLevelDamageThreshold = 15;
         damageType = DAMAGE_TYPE_FIRE;
