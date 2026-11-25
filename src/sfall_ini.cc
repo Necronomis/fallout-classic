@@ -224,20 +224,35 @@ static bool sfall_ini_get_string_internal(const char* triplet, char* value, size
         return false;
     }
 
+    // SFALL: sfall 5 takes a fourth part, "fileName|section|key|default": the
+    // value of a setting that is not in the file. Its script library passes
+    // every default this way.
+    std::string keyName = key;
+    const char* defaultValue = nullptr;
+    const char* keyDefaultSep = strchr(key, '|');
+    if (keyDefaultSep != nullptr) {
+        keyName.assign(key, keyDefaultSep - key);
+        defaultValue = keyDefaultSep + 1;
+    }
+
     Config* config = sfall_get_ini_config(fileName);
 
     // NOTE: Sfall's `GetIniSetting` returns error code (-1) only when it cannot
     // parse triplet. Otherwise the default for string settings is empty string.
     value[0] = '\0';
 
-    if (config != nullptr) {
-        char* stringValue;
-        if (configGetString(config, section, key, &stringValue)) {
-            strncpy(value, stringValue, size - 1);
-            value[size - 1] = '\0';
-            if (found != nullptr) {
-                *found = true;
-            }
+    char* stringValue;
+    if (config != nullptr && configGetString(config, section, keyName.c_str(), &stringValue)) {
+        strncpy(value, stringValue, size - 1);
+        value[size - 1] = '\0';
+        if (found != nullptr) {
+            *found = true;
+        }
+    } else if (defaultValue != nullptr) {
+        strncpy(value, defaultValue, size - 1);
+        value[size - 1] = '\0';
+        if (found != nullptr) {
+            *found = true;
         }
     }
 
