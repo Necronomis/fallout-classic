@@ -281,6 +281,9 @@ namespace {
         { kSfallCombatAi, "ItemPickUpFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "item_pickup_fix", "0" },
         { kSfallCombatAi, "NPCSwitchingWeaponFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_switching_weapon_fix", "1" },
         { kSfallCombatAi, "CheckBurstFriendlyFire", CONTENT_CONFIG_COMBAT_AI_SECTION, "check_burst_friendly_fire", "0" },
+        { kSfallCombatAi, "ReFindTargets", CONTENT_CONFIG_COMBAT_AI_SECTION, "refind_targets", "0" },
+        { kSfallCombatAi, "NPCAttackWhoFix", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_attack_who_fix", "0" },
+        { kSfallCombatAi, "NPCRunAwayMode", CONTENT_CONFIG_COMBAT_AI_SECTION, "npc_run_away_mode", "0" },
         // [explosions]
         { kSfallMisc, "ExplosionsEmitLight", CONTENT_CONFIG_EXPLOSIONS_SECTION, "emit_light", "0" },
         { kSfallMisc, "Dynamite_DmgMax", CONTENT_CONFIG_EXPLOSIONS_SECTION, "dynamite_max", "50" },

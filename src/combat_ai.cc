@@ -1733,7 +1733,9 @@ static Object* _ai_danger_source(Object* a1)
             break;
         }
     } else {
-        attackWho = ATTACK_WHO_INVALID;
+        // sfall-E's NPCAttackWhoFix (0x428F70): the `attack_who` of the AI
+        // packet counts for NPCs too.
+        attackWho = aiContentSetting("npc_attack_who_fix", 0) != 0 ? aiGetAttackWho(a1) : ATTACK_WHO_INVALID;
     }
 
     Object* whoHitMe = a1->data.critter.combat.whoHitMe;
@@ -1743,7 +1745,18 @@ static Object* _ai_danger_source(Object* a1)
         } else {
             if ((whoHitMe->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
                 if (attackWho == ATTACK_WHO_WHOMEVER || attackWho == ATTACK_WHO_INVALID) {
-                    return whoHitMe;
+                    // sfall-E's ReFindTargets (0x4290B3): the target is
+                    // looked for again every turn, as when the last one
+                    // died. Its jump lands past the team check and can pick
+                    // a critter of the NPC's own team; this takes the check
+                    // sfall-E's rewritten ai_danger_source makes.
+                    if (aiContentSetting("refind_targets", 0) == 0) {
+                        return whoHitMe;
+                    }
+
+                    if (whoHitMe->data.critter.combat.team != a1->data.critter.combat.team) {
+                        targets[0] = _ai_find_nearest_team(a1, whoHitMe, 1);
+                    }
                 }
             } else {
                 if (whoHitMe->data.critter.combat.team != a1->data.critter.combat.team) {
@@ -3426,6 +3439,14 @@ void _combat_ai(Object* a1, Object* a2)
         int currentHitPoints = critterGetStat(a1, STAT_CURRENT_HIT_POINTS);
         const char* name = critterGetName(a1);
         debugPrint("\n%s minHp = %d; curHp = %d", name, minimumHitPoints, currentHitPoints);
+
+        // sfall-E's NPCRunAwayMode (0x42B1DC): an NPC runs away below the
+        // share of its hit points its `run_away_mode` stands for. As there,
+        // the number is written into the AI packet, where the drug check
+        // reads it too.
+        if (aiContentSetting("npc_run_away_mode", 0) != 0 && !objectIsPartyMember(a1)) {
+            ai->min_hp = minimumHitPoints;
+        }
     }
 
     CritterCombatData* combatData = &(a1->data.critter.combat);
@@ -3458,6 +3479,14 @@ void _combat_ai(Object* a1, Object* a2)
     } else {
         if (a2 == nullptr) {
             a2 = _ai_danger_source(a1);
+        }
+
+        // sfall-E (0x42B240, AISearchTarget::RevertTarget): with no other
+        // target found it keeps the one it had. There this is not tied to a
+        // setting; here it comes with ReFindTargets, the search that can now
+        // come back empty.
+        if (a2 == nullptr && aiContentSetting("refind_targets", 0) != 0) {
+            a2 = a1->data.critter.combat.whoHitMe;
         }
 
         _cai_perform_distance_prefs(a1, a2);
