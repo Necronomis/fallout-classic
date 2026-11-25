@@ -294,6 +294,7 @@ namespace {
         { kSfallMisc, "TimeLimit", CONTENT_CONFIG_MISC_SECTION, "time_limit_years", "13" },
         { kSfallMisc, "AnimationsAtOnceLimit", CONTENT_CONFIG_MISC_SECTION, "animations_at_once_limit", "64" },
         { kSfallMisc, "NPCAutoLevel", CONTENT_CONFIG_MISC_SECTION, "npc_auto_level", "0" },
+        { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
         { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
         { kSfallMisc, "ReloadReserve", CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", "-1" },

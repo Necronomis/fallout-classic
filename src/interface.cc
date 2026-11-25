@@ -12,6 +12,7 @@
 #include "color.h"
 #include "combat.h"
 #include "config.h"
+#include "content_config.h"
 #include "critter.h"
 #include "cycle.h"
 #include "debug.h"
@@ -2318,6 +2319,16 @@ static int _intface_item_reload()
 
     if (!wasReloaded) {
         return -1;
+    }
+
+    // SFALL: PlayIdleAnimOnReload (0x460B8C).
+    bool idleAnimOnReload = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", &idleAnimOnReload, false);
+    if (idleAnimOnReload) {
+        reg_anim_clear(gDude);
+        reg_anim_begin(ANIMATION_REQUEST_UNRESERVED);
+        animationRegisterAnimate(gDude, ANIM_STAND, 0);
+        reg_anim_end();
     }
 
     const char* sfx = sfxBuildWeaponName(WeaponSoundEffect::Ready, gInterfaceItemStates[gInterfaceCurrentHand].item, HIT_MODE_RIGHT_WEAPON_PRIMARY, nullptr);
