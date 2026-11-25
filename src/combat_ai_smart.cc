@@ -12,6 +12,7 @@
 #include "combat.h"
 #include "combat_ai.h"
 #include "combat_ai_internal.h"
+#include "combat_ai_tactics.h"
 #include "critter.h"
 #include "debug.h"
 #include "game_sound.h"
@@ -110,10 +111,14 @@ void aiSmartForgetCombat()
     gRememberTarget = nullptr;
     gAttacker.totalBonusAp = 0;
     gAttacker.moveBonusAp = 0;
+
+    aiTacticsForgetCombat();
 }
 
 void aiSmartDeleteCritter(Object* critter)
 {
+    aiTacticsDeleteCritter(critter);
+
     gLastTargets.erase(critter);
     gLastAttackers.erase(critter);
 
@@ -2356,7 +2361,23 @@ static int aiCoverTile(Object* source, Object* target)
         return -1;
     }
 
+    // TACTICS (enemy_tactics): any hex the target has no clear shot at is
+    // cover, not only the hexes behind scenery near by.
+    if (aiEnemyTactics(source)) {
+        return aiTacticsCoverTile(source, target, aiMoveAp(source), &gAttacker.coverTile, &gAttacker.coverDistance);
+    }
+
     return aiCoverTileBehindObject(source, target, source->data.critter.combat.ap + 1, aiMoveAp(source));
+}
+
+// Cover is for humanoids that may move; for a charger only with the target
+// near.
+static bool aiCoverAllowed(Object* source, Object* target)
+{
+    AiPacket* ai = gAttacker.ai;
+    return ai->distance != DISTANCE_STAY
+        && gAttacker.isHumanoid()
+        && !(ai->distance == DISTANCE_CHARGE && objectGetDistanceBetween(source, target) > gAttacker.maxAp);
 }
 
 // sfall-E: `ReTargetTileFromFriendlyFire`. Before attacking, the attacker
@@ -2560,6 +2581,9 @@ static void aiSmartTurn(Object* source, Object* target)
         target = nullptr;
     }
 
+    bool enemyTactics = aiEnemyTactics(source);
+    bool coverFirstChecked = false;
+
     Object* foundTarget = target;
     bool findTargetAfterKill = false;
     Object* moveAwayTarget = nullptr;
@@ -2605,6 +2629,23 @@ static void aiSmartTurn(Object* source, Object* target)
             if (target == nullptr || aiIsDead(target)) {
                 target = nullptr;
                 break;
+            }
+
+            // TACTICS (enemy_tactics): with a gun to reload or under half
+            // its hit points, and no attack to make this turn, it goes to
+            // cover in reach and ends its turn there.
+            if (enemyTactics && !coverFirstChecked) {
+                coverFirstChecked = true;
+                if (aiCoverAllowed(source, target) && aiTacticsWantsCoverFirst(source, target)) {
+                    int coverTile = aiCoverTile(source, target);
+                    gAttacker.coverTile = -1;
+                    if (coverTile != -1 && aiMoveToTile(source, coverTile, combatData->ap) == 0) {
+                        if (combatData->ap > 0) {
+                            aiTryReloadWeapon(source, critterGetItem2(source), nullptr);
+                        }
+                        return;
+                    }
+                }
             }
 
             // With a shot at hand: the place to shoot from.
@@ -2738,16 +2779,13 @@ static void aiSmartTurn(Object* source, Object* target)
 
     if (moveAwayTarget != nullptr) {
         // Action points for moving only (humanoids, not the player's party).
-        if (!gAttacker.inDudeParty) {
+        // TACTICS (enemy_tactics): none; the walk to cover is paid for.
+        if (!gAttacker.inDudeParty && !enemyTactics) {
             aiSetMoveBonusAp(source);
         }
 
-        // Cover, for humanoids that may move; a charger only with the
-        // target near.
         int coverTile = -1;
-        if (ai->distance != DISTANCE_STAY
-            && gAttacker.isHumanoid()
-            && !(ai->distance == DISTANCE_CHARGE && objectGetDistanceBetween(source, moveAwayTarget) > gAttacker.maxAp)) {
+        if (aiCoverAllowed(source, moveAwayTarget)) {
             coverTile = aiCoverTile(source, moveAwayTarget);
         }
 
@@ -2795,6 +2833,8 @@ void aiSmartCombatAi(Object* critter, Object* target)
     gAttacker.moveBonusAp = 0;
     gAttacker.hitMode = HIT_MODE_PUNCH;
     gAttacker.coverTile = -1;
+
+    aiTacticsBeginTurn(critter);
 
     // DifficultyMode: +2 action points on normal, +4 on hard, not for the
     // player's party.

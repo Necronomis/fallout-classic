@@ -14,6 +14,7 @@
 #include "combat.h"
 #include "combat_ai_internal.h"
 #include "combat_ai_smart.h"
+#include "combat_ai_tactics.h"
 #include "config.h"
 #include "content_config.h"
 #include "critter.h"
@@ -3042,6 +3043,7 @@ int _ai_try_attack(Object* attacker, Object* defender)
     bool smart = aiSmartBehavior();
     bool looting = aiLootingCorpses();
     bool weaponSwitched = false;
+    bool enemyTactics = aiEnemyTactics(attacker);
 
     int actionPoints = attacker->data.critter.combat.ap;
     int safeDistance = 0;
@@ -3223,8 +3225,11 @@ int _ai_try_attack(Object* attacker, Object* defender)
 
             if (weapon != nullptr) {
                 // 0x42ABD7.
+                // TACTICS (enemy_tactics): hand-to-hand attackers of one
+                // team go round their target, here and below.
                 if (!smart || !aiSmartMoveToAttackTile(attacker, defender, &hitMode)) {
-                    if (_ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
+                    if (!(enemyTactics && aiTacticsMoveToFlankTile(attacker, defender, weapon, hitMode))
+                        && _ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
                         return -1;
                     }
                 }
@@ -3232,7 +3237,8 @@ int _ai_try_attack(Object* attacker, Object* defender)
             } else {
                 if (_ai_switch_weapons(attacker, &hitMode, &weapon, defender) == -1 || weapon == nullptr) {
                     // NOTE: Uninline.
-                    if (_ai_move_closer(attacker, defender, taunt) == -1) {
+                    if (!(enemyTactics && aiTacticsMoveToFlankTile(attacker, defender, weapon, hitMode))
+                        && _ai_move_closer(attacker, defender, taunt) == -1) {
                         return -1;
                     }
                 }
@@ -3240,6 +3246,13 @@ int _ai_try_attack(Object* attacker, Object* defender)
             }
         } else if (reason == COMBAT_BAD_SHOT_AIM_BLOCKED) {
             // aim is blocked
+            // TACTICS (enemy_tactics): the nearest hex with a clear shot,
+            // not the first one on the way to the target.
+            if (enemyTactics && aiTacticsMoveToShootTile(attacker, defender, hitMode)) {
+                taunt = false;
+                continue;
+            }
+
             // 0x42AC55.
             if (!smart || !aiSmartMoveToShootTile(attacker, defender, &hitMode)) {
                 if (_ai_move_steps_closer(attacker, defender, attacker->data.critter.combat.ap, taunt) == -1) {
@@ -3248,6 +3261,13 @@ int _ai_try_attack(Object* attacker, Object* defender)
             }
             taunt = false;
         } else if (reason == COMBAT_BAD_SHOT_OK) {
+            // TACTICS (enemy_tactics): a critter with a gun doesn't shoot
+            // from a hex in line with a friend, or close to another gun of
+            // its team, when a better one is two steps away.
+            if (enemyTactics && aiTacticsSpreadOut(attacker, defender, hitMode)) {
+                continue;
+            }
+
             int accuracy = _determine_to_hit(attacker, defender, HIT_LOCATION_UNCALLED, hitMode);
             if (safeDistance != 0) {
                 if (_ai_move_away(attacker, defender, safeDistance) == -1) {
