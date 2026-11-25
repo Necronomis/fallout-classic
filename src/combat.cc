@@ -4069,7 +4069,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     int ammoQuantity = *roundsFiredPtr;
 
     int criticalChance = critterGetStat(attack->attacker, STAT_CRITICAL_CHANCE);
-    Roll roll = randomRoll(accuracy, criticalChance, nullptr);
+    Roll roll = randomRoll(accuracy, criticalChance, nullptr, ROLL_CHECK_EVENT_ATTACK);
 
     if (roll == Roll::CriticalFailure) {
         return roll;
@@ -4109,7 +4109,7 @@ static Roll _compute_spray(Attack* attack, int accuracy, int* roundsHitMainTarge
     }
 
     for (int index = 0; index < mainTargetRounds; index += 1) {
-        if (rollIsSuccess(randomRoll(accuracy, 0, nullptr))) {
+        if (rollIsSuccess(randomRoll(accuracy, 0, nullptr, ROLL_CHECK_EVENT_BURST_BULLET))) {
             *roundsHitMainTargetPtr += 1;
         }
     }
@@ -4206,7 +4206,7 @@ static int attackCompute(Attack* attack)
         roll = _compute_spray(attack, accuracy, &roundsHitMainTarget, &roundsFired, anim);
     } else {
         int chance = critterGetStat(attack->attacker, STAT_CRITICAL_CHANCE);
-        roll = randomRoll(accuracy, chance - hit_location_penalty[attack->defenderHitLocation], nullptr);
+        roll = randomRoll(accuracy, chance - hit_location_penalty[attack->defenderHitLocation], nullptr, ROLL_CHECK_EVENT_ATTACK);
     }
 
     if (roll == Roll::Failure) {

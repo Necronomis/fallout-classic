@@ -805,6 +805,38 @@ int scriptHooks_ToHit(Object* attacker, Object* defender, int tile, HitMode hitM
 }
 
 /*
+Runs when a game event rolls for success or failure.
+
+int     arg0 - event type: 1 attack, 2 bullet of a burst, 3 skill, 4 Repair, 5 Doctor, 6 Steal (thief), 7 Steal (the target catching the thief)
+int     arg1 - the roll result (ROLL_*)
+int     arg2 - the chance value
+int     arg3 - the bonus to critical success
+int     arg4 - chance - random(1, 100); negative is a failure
+
+int     ret0 - overrides the roll result
+*/
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance)
+{
+    if (scriptHooks[HOOK_ROLLCHECK].empty()) {
+        return roll;
+    }
+
+    ScriptHookCall hook(HOOK_ROLLCHECK, 1, { eventType, static_cast<int>(roll), chance, bonus, randomChance });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        int rollOverride = hook.getReturnValueAt(0).asInt();
+        if (rollIsValid(rollOverride)) {
+            roll = static_cast<Roll>(rollOverride);
+        } else {
+            debugPrint("HOOK_ROLLCHECK: ignoring invalid roll override %d", rollOverride);
+        }
+    }
+
+    return roll;
+}
+
+/*
 Runs after Fallout has decided if an attack will hit or miss.
 
 int     arg0 - If the attack will hit: 0 - critical miss, 1 - miss, 2 - hit, 3 - critical hit
