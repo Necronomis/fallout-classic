@@ -442,6 +442,27 @@ static const Stat gSummaryStats2[7] = {
     STAT_DAMAGE_RESISTANCE_EXPLOSION,
 };
 
+// SFALL: DisplayElectricalResist (StatsDisplayTable).
+static const Stat gElectricalSummaryStats[7] = {
+    STAT_ARMOR_CLASS,
+    STAT_DAMAGE_THRESHOLD,
+    STAT_DAMAGE_THRESHOLD_LASER,
+    STAT_DAMAGE_THRESHOLD_FIRE,
+    STAT_DAMAGE_THRESHOLD_PLASMA,
+    STAT_DAMAGE_THRESHOLD_EXPLOSION,
+    STAT_DAMAGE_THRESHOLD_ELECTRICAL,
+};
+
+static const Stat gElectricalSummaryStats2[7] = {
+    STAT_INVALID,
+    STAT_DAMAGE_RESISTANCE,
+    STAT_DAMAGE_RESISTANCE_LASER,
+    STAT_DAMAGE_RESISTANCE_FIRE,
+    STAT_DAMAGE_RESISTANCE_PLASMA,
+    STAT_DAMAGE_RESISTANCE_EXPLOSION,
+    STAT_DAMAGE_RESISTANCE_ELECTRICAL,
+};
+
 // 0x46E708
 static constexpr InterfaceFrmId kInventoryArrowFrmIds[INVENTORY_ARROW_FRM_COUNT] = {
     InterfaceFrameId::LeftArrowUp,
@@ -3552,9 +3573,66 @@ static void inventoryRenderSummary()
             pitch);
     }
 
+    // SFALL: DisplayElectricalResist (0x471E55, 0x471FA7, 0x471D72). The
+    // rows are armor class and the six resistances, electrical last, and the
+    // hit points go to the first line: after the name cut short, or with 2
+    // in place of the name.
+    int displayElectrical = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "display_electrical_resist", &displayElectrical, 0);
+
+    if (displayElectrical != 0) {
+        memcpy(summaryStats, gElectricalSummaryStats, sizeof(summaryStats));
+        memcpy(summaryStats2, gElectricalSummaryStats2, sizeof(summaryStats2));
+    }
+
+    MessageListItem messageListItem;
+
     // Render character name.
     const char* critterName = critterGetName(_stack[0]);
-    fontDrawText(windowBuffer + pitch * INVENTORY_SUMMARY_Y + summaryX, critterName, 80, pitch, COLOR_GREEN);
+    unsigned char* nameDest = windowBuffer + pitch * INVENTORY_SUMMARY_Y + summaryX;
+    if (displayElectrical == 0) {
+        fontDrawText(nameDest, critterName, 80, pitch, COLOR_GREEN);
+    } else {
+        int hitPoints = critterGetStat(_stack[0], STAT_CURRENT_HIT_POINTS);
+        int maximumHitPoints = critterGetStat(_stack[0], STAT_MAXIMUM_HIT_POINTS);
+
+        if (displayElectrical >= 2) {
+            // Hit Points
+            messageListItem.num = 7;
+            const char* label = messageListGetItem(&gInventoryMessageList, &messageListItem) ? messageListItem.text : "";
+            snprintf(formattedText, sizeof(formattedText), "%s %d/%d", label, hitPoints, maximumHitPoints);
+            fontDrawText(nameDest, formattedText, summaryMaxX - summaryX, pitch, COLOR_GREEN);
+        } else {
+            // The name: ten characters at most, cut at its last space.
+            char shortName[17];
+            int length = 0;
+            int lastSpace = 0;
+            while (length < 16 && critterName[length] != '\0') {
+                shortName[length] = critterName[length];
+                if (critterName[length] == ' ') {
+                    lastSpace = length;
+                }
+                length++;
+            }
+
+            if (lastSpace != 0 && length >= 10) {
+                length = lastSpace;
+            }
+
+            if (length > 10) {
+                length = 10;
+            }
+
+            shortName[length] = '\0';
+            fontDrawText(nameDest, shortName, 80, pitch, COLOR_GREEN);
+
+            // HP:
+            messageListItem.num = 1001;
+            const char* label = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "HP:";
+            snprintf(formattedText, sizeof(formattedText), "%s %d/%d", label, hitPoints, maximumHitPoints);
+            fontDrawText(nameDest + 145 - fontGetStringWidth(formattedText), formattedText, 100, pitch, COLOR_GREEN);
+        }
+    }
 
     bufferDrawLine(windowBuffer,
         pitch,
@@ -3563,8 +3641,6 @@ static void inventoryRenderSummary()
         summaryMaxX,
         3 * fontGetLineHeight() / 2 + INVENTORY_SUMMARY_Y,
         COLOR_GREEN);
-
-    MessageListItem messageListItem;
 
     int offset = pitch * 2 * fontGetLineHeight() + pitch * INVENTORY_SUMMARY_Y + summaryX;
     for (Stat stat = STAT_FIRST; stat < PRIMARY_STAT_COUNT; stat++) {
@@ -3583,9 +3659,16 @@ static void inventoryRenderSummary()
     offset -= pitch * 7 * fontGetLineHeight();
 
     for (int index = 0; index < 7; index += 1) {
-        messageListItem.num = 7 + index;
-        if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
-            fontDrawText(windowBuffer + offset + 40, messageListItem.text, 80, pitch, COLOR_GREEN);
+        if (displayElectrical != 0 && index == 6) {
+            //  Electr.
+            messageListItem.num = 1002;
+            const char* label = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : " Electr.";
+            fontDrawText(windowBuffer + offset + 40, label, 80, pitch, COLOR_GREEN);
+        } else {
+            messageListItem.num = (displayElectrical != 0 ? 8 : 7) + index;
+            if (messageListGetItem(&gInventoryMessageList, &messageListItem)) {
+                fontDrawText(windowBuffer + offset + 40, messageListItem.text, 80, pitch, COLOR_GREEN);
+            }
         }
 
         if (summaryStats2[index] == STAT_INVALID) {

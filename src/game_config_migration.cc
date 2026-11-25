@@ -297,6 +297,7 @@ namespace {
         { kSfallMisc, "NPCAutoLevel", CONTENT_CONFIG_MISC_SECTION, "npc_auto_level", "0" },
         { kSfallMisc, "PartyMemberTakeOffItem", CONTENT_CONFIG_MISC_SECTION, "party_member_take_off_item", "0" },
         { kSfallMisc, "SkipLoadingGameSettings", CONTENT_CONFIG_MISC_SECTION, "skip_loading_game_settings", "0" },
+        { kSfallMisc, "DisplayElectricalResist", CONTENT_CONFIG_MISC_SECTION, "display_electrical_resist", "0" },
         { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "SpeedInterfaceCounterAnims", CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
