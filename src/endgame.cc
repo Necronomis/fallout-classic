@@ -1227,12 +1227,17 @@ void endgameSetupDeathEnding(EndgameDeathEndingReason reason)
     bool specialEndingSelected = false;
 
     switch (reason) {
-    case ENDGAME_DEATH_ENDING_REASON_DEATH:
-        if (gameGetGlobalVar(GVAR_MODOC_SHITTY_DEATH) != 0) {
+    case ENDGAME_DEATH_ENDING_REASON_DEATH: {
+        // SFALL: SpecialDeathGVAR (0x440C2A). The global variable that
+        // picks the outhouse death narration; -1 for none.
+        int specialDeathGvar = GVAR_MODOC_SHITTY_DEATH;
+        configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "special_death_gvar", &specialDeathGvar, GVAR_MODOC_SHITTY_DEATH);
+        if (globalVariableIsValid(specialDeathGvar) && gameGetGlobalVar(static_cast<GameGlobalVar>(specialDeathGvar)) != 0) {
             selectedEnding = 12;
             specialEndingSelected = true;
         }
         break;
+    }
     case ENDGAME_DEATH_ENDING_REASON_TIMEOUT:
         gameMoviePlay(MOVIE_TIMEOUT, GameMovieFlags::FadeIn | GameMovieFlags::FadeOut | GameMovieFlags::PauseMusic);
         break;

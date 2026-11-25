@@ -1889,10 +1889,23 @@ static void opAttackComplex(Program* program)
         combat.minDamage = data[3];
         combat.maxDamage = data[2];
 
+        // SFALL: AttackComplexFix (0x456D4A). The unused arguments get a
+        // meaning: num_attacks is extra action points for the attacker's
+        // first turn, called_shot is damage added to a hit; the two results
+        // arguments are taken each on its own when not zero.
+        bool attackComplexFix = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "attack_complex_fix", &attackComplexFix, false);
+
         // TODO: Something is probably broken here, why it wants
         // flags to be the same? Maybe because both of them
         // are applied to defender because of the bug in 0x422F3C?
-        if (data[1] == data[0]) {
+        if (attackComplexFix) {
+            combat.actionPointsBonus = data[5];
+            combat.damageBonus = data[6];
+            combat.overrideAttackResults = (data[1] != 0 ? 2 : 0) | (data[0] != 0 ? 1 : 0);
+            combat.targetResults = static_cast<Dam>(data[0]);
+            combat.attackerResults = static_cast<Dam>(data[1]);
+        } else if (data[1] == data[0]) {
             combat.overrideAttackResults = 1;
             combat.targetResults = static_cast<Dam>(data[0]);
             combat.attackerResults = static_cast<Dam>(data[1]);

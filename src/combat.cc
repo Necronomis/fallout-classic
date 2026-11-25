@@ -3739,7 +3739,64 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
         return -1;
     }
 
-    if (_gcsd != nullptr) {
+    // SFALL: AttackComplexFix, with sfall's handling of the attack_complex
+    // results (0x422FE5). The result flags of the attacker (bit 2 of
+    // overrideAttackResults) and of the target (bit 1) are set apart, the
+    // bonus and the damage limits apply to a hit only, and the target dies or
+    // survives by the damage as changed.
+    bool attackComplexFix = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "attack_complex_fix", &attackComplexFix, false);
+
+    if (_gcsd != nullptr && attackComplexFix) {
+        // Flag on a results argument: add to the computed results, not replace them.
+        constexpr int kPreserveFlags = static_cast<int>(0x80000000u);
+
+        if ((_gcsd->overrideAttackResults & 2) != 0) {
+            int flags = _gcsd->attackerResults;
+            if ((flags & kPreserveFlags) != 0) {
+                flags &= ~kPreserveFlags;
+                flags |= _main_ctd.attackerFlags;
+            } else {
+                flags |= _main_ctd.attackerFlags & (DAM_HIT | DAM_DEAD);
+            }
+            _main_ctd.attackerFlags = static_cast<Dam>(flags);
+        }
+
+        if ((_gcsd->overrideAttackResults & 1) != 0) {
+            int flags = _gcsd->targetResults;
+            if ((flags & kPreserveFlags) != 0) {
+                flags &= ~kPreserveFlags;
+                flags |= _main_ctd.defenderFlags;
+            } else {
+                flags |= _main_ctd.defenderFlags & DAM_DEAD;
+            }
+            _main_ctd.defenderFlags = static_cast<Dam>(flags);
+        }
+
+        if ((_main_ctd.attackerFlags & DAM_HIT) != 0) {
+            int damage = _main_ctd.defenderDamage;
+            _main_ctd.defenderDamage += _gcsd->damageBonus;
+
+            if (_main_ctd.defenderDamage < _gcsd->minDamage) {
+                _main_ctd.defenderDamage = _gcsd->minDamage;
+            }
+
+            if (damage < _main_ctd.defenderDamage) {
+                _check_for_death(_main_ctd.defender, _main_ctd.defenderDamage, &(_main_ctd.defenderFlags));
+            }
+
+            if (_main_ctd.defenderDamage > _gcsd->maxDamage) {
+                _main_ctd.defenderDamage = _gcsd->maxDamage;
+            }
+
+            if (damage > _main_ctd.defenderDamage && FrmId(_main_ctd.defender).objectType() == OBJ_TYPE_CRITTER) {
+                int hitPoints = _main_ctd.defender->data.critter.hp;
+                if (hitPoints > _gcsd->maxDamage && hitPoints <= damage) {
+                    _main_ctd.defenderFlags = static_cast<Dam>(_main_ctd.defenderFlags & ~DAM_DEAD);
+                }
+            }
+        }
+    } else if (_gcsd != nullptr) {
         _main_ctd.defenderDamage += _gcsd->damageBonus;
 
         if (_main_ctd.defenderDamage < _gcsd->minDamage) {
