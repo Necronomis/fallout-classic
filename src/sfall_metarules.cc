@@ -879,9 +879,15 @@ static void mf_set_outline(OpcodeContext& ctx);
 static void mf_set_party_member_cc_msg_ids(OpcodeContext& ctx);
 static void mf_set_rest_mode(OpcodeContext& ctx);
 static void mf_set_rest_heal_time(OpcodeContext& ctx);
+static void mf_set_worldmap_heal_time(OpcodeContext& ctx)
+{
+    wmSetHealingInterval(ctx.arg(0).asInt());
+}
+
 static void mf_set_rest_option(OpcodeContext& ctx);
 static void mf_set_scr_name(OpcodeContext& ctx);
 static void mf_set_spray_settings(OpcodeContext& ctx);
+static void mf_set_worldmap_heal_time(OpcodeContext& ctx);
 static void mf_set_terrain_name(OpcodeContext& ctx);
 static void mf_set_town_title(OpcodeContext& ctx);
 static void mf_set_window_flag(OpcodeContext& ctx);
@@ -1006,6 +1012,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_unique_id", mf_set_unique_id, 1, 2, -1, { ARG_OBJECT, ARG_INT } },
     // {"set_unjam_locks_time",      mf_set_unjam_locks_time,      1, 1, -1, {ARG_INT}},
     { "set_window_flag", mf_set_window_flag, 3, 3, -1, { ARG_INTSTR, ARG_INT, ARG_INT } },
+    { "set_worldmap_heal_time", mf_set_worldmap_heal_time, 1, 1, -1, { ARG_INT } },
     { "show_window", mf_show_window, 0, 1, -1, { ARG_STRING } },
     { "signal_close_game", mf_signal_close_game, 0, 0 },
     { "spatial_radius", mf_spatial_radius, 1, 1, 0, { ARG_OBJECT } },
