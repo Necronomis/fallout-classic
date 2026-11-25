@@ -3795,6 +3795,11 @@ void weaponSetRocketExplosionRadius(int value)
 
 void explosiveAdd(const ProtoId& protoId, const ProtoId& activeProtoId, int minDamage, int maxDamage)
 {
+    // SFALL: a second definition of the same item replaces the first.
+    gExplosives.erase(std::remove_if(gExplosives.begin(), gExplosives.end(),
+                          [&protoId](const ExplosiveDescription& explosive) { return explosive.pid == protoId.pid(); }),
+        gExplosives.end());
+
     ExplosiveDescription explosiveDescription;
     explosiveDescription.pid = protoId.pid();
     explosiveDescription.activePid = activeProtoId.pid();

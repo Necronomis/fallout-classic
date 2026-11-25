@@ -794,7 +794,28 @@ static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
 static void mf_inventory_redraw(OpcodeContext& ctx);
-static void mf_item_weight(OpcodeContext& ctx);
+static void mf_item_make_explosive(OpcodeContext& ctx);
+static void mf_item_make_explosive(OpcodeContext& ctx)
+{
+    int pid = ctx.arg(0).asInt();
+    int activePid = ctx.arg(1).asInt();
+    int minDamage = ctx.arg(2).asInt();
+    int maxDamage = ctx.numArgs() == 4 ? ctx.arg(3).asInt() : minDamage;
+
+    if (minDamage > maxDamage) {
+        maxDamage = minDamage;
+        ctx.printError("%s() - Warning: value of max argument is less than the min argument.", ctx.name());
+    }
+
+    if (pid > 0 && activePid > 0) {
+        explosiveAdd(ProtoId(pid), ProtoId(activePid), minDamage, maxDamage);
+    } else {
+        ctx.printError("%s() - invalid PID number.", ctx.name());
+        ctx.setReturn(-1);
+    }
+}
+
+void mf_item_weight(OpcodeContext& ctx);
 static void mf_get_current_inven_size(OpcodeContext& ctx);
 static void mf_intface_hide(OpcodeContext& ctx);
 static void mf_intface_is_hidden(OpcodeContext& ctx);
@@ -908,6 +929,7 @@ const MetaruleInfo kMetarules[] = {
     // {"intface_show",              mf_intface_show,              0, 0},
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
     // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "item_make_explosive", mf_item_make_explosive, 3, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "item_weight", mf_item_weight, 1, 1, 0, { ARG_OBJECT } },
     // {"lock_is_jammed",            mf_lock_is_jammed,            1, 1,  0, {ARG_OBJECT}},
     { "loot_obj", mf_loot_obj, 0, 0 },
