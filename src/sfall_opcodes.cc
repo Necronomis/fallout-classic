@@ -443,6 +443,17 @@ static void op_get_sfall_config_int(Program* program)
     programStackPushInteger(program, value);
 }
 
+// sfall 5: the value plus one. Its compiler writes "++" with it.
+static void op_increment(Program* program)
+{
+    ProgramValue value = programStackPopValue(program);
+    if (value.isFloat()) {
+        programStackPushFloat(program, value.floatValue + 1.0f);
+    } else {
+        programStackPushInteger(program, value.integerValue + 1);
+    }
+}
+
 static void op_sneak_success(Program* program)
 {
     programStackPushInteger(program, dudeIsSneaking() ? 1 : 0);
@@ -3024,6 +3035,9 @@ void sfallOpcodesInit()
 
     // 0x8282 - int get_sfall_config_int(string section, string key, int default) (sfall 5)
     interpreterRegisterOpcode(0x8282, op_get_sfall_config_int);
+    // 0x8285 - increment operator (sfall 5)
+    interpreterRegisterOpcode(0x8285, op_increment);
+
     // 0x827d - void register_hook_proc_spec(int hook, procedure proc)
     interpreterRegisterOpcode(0x827d, op_register_hook_proc);
     // 0x827e - void reg_anim_callback(procedure proc)
