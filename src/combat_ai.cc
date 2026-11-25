@@ -12,6 +12,8 @@
 #include "art.h"
 #include "color.h"
 #include "combat.h"
+#include "combat_ai_internal.h"
+#include "combat_ai_smart.h"
 #include "config.h"
 #include "content_config.h"
 #include "critter.h"
@@ -72,7 +74,6 @@ typedef struct AiRetargetData {
     int sourceIntelligence;
 } AiRetargetData;
 
-static int aiContentSetting(const char* key, int defaultValue);
 static bool aiCanPickUpWeaponThisTurn(Object* critter, int distance);
 static void _parse_hurt_str(char* str, Dam* valuePtr);
 static int _cai_match_str_to_list(const char* str, const char** list, int count, int* out_value);
@@ -80,44 +81,18 @@ static void aiPacketInit(AiPacket* ai);
 static int aiPacketRead(File* stream, AiPacket* ai);
 static int aiPacketWrite(File* stream, AiPacket* ai);
 static AiPacket* aiGetPacketByNum(int aiPacketNum);
-static int _ai_magic_hands(Object* a1, Object* a2, int num);
-static int _ai_check_drugs(Object* critter);
-static void _ai_run_away(Object* a1, Object* a2);
-static int _ai_move_away(Object* a1, Object* a2, int a3);
-static bool _ai_find_friend(Object* a1, int a2, int a3);
 static int _compare_nearer(const void* a1, const void* a2);
-static void _ai_sort_list_distance(Object** critterList, int length, Object* origin);
 static int _compare_strength(const void* a1, const void* a2);
-static void _ai_sort_list_strength(Object** critterList, int length);
 static int _compare_weakness(const void* a1, const void* a2);
-static void _ai_sort_list_weakness(Object** critterList, int length);
-static Object* _ai_find_nearest_team(Object* a1, Object* a2, int flags);
-static Object* _ai_find_nearest_team_in_combat(Object* a1, Object* a2, int flags);
-static int aiFindAttackers(Object* critter, Object* (&targets)[4]);
 static Object* _ai_danger_source(Object* a1);
-static bool aiHaveAmmo(Object* critter, Object* weapon, Object** ammoPtr);
-static int aiGetWeaponRangeForHitMode(Object* critter, Object* weapon, HitMode hitMode);
-static bool aiWeaponAttackInRange(Object* critter, Object* weapon, Object* target);
 static int aiTryAttackSwitchFix(Object* attacker, Object* defender, HitMode* hitMode, Object** weaponPtr);
 static bool _caiHasWeapPrefType(AiPacket* ai, AttackType attackType);
-static Object* _ai_best_weapon(Object* a1, Object* a2, Object* a3, Object* a4);
-static bool _ai_can_use_weapon(Object* critter, Object* weapon, HitMode hitMode);
-static bool aiCanUseItem(Object* obj, Object* a2);
-static Object* _ai_search_environ(Object* critter, ItemType itemType);
-static Object* _ai_retrieve_object(Object* critter, Object* item);
-static HitMode _ai_pick_hit_mode(Object* attacker, Object* weapon, Object* defender);
-static int _ai_move_steps_closer(Object* a1, Object* a2, int actionPoints, bool taunt);
 static int _ai_move_closer(Object* a1, Object* a2, bool taunt);
-static int _cai_retargetTileFromFriendlyFire(Object* source, Object* target, int* tilePtr);
 static int _cai_retargetTileFromFriendlyFireSubFunc(AiRetargetData* aiRetargetData, int tile);
 static bool _cai_attackWouldIntersect(Object* attacker, Object* defender, Object* attackerFriend, int tile, int* distance);
-static int _ai_switch_weapons(Object* a1, HitMode* hitMode, Object** weapon, Object* a4);
 static HitLocation _ai_called_shot(Object* attacker, Object* defender, HitMode hitMode);
 static int _ai_attack(Object* attacker, Object* defender, HitMode hitMode);
-static int _ai_try_attack(Object* a1, Object* a2);
-static int _cai_get_min_hp(AiPacket* ai);
 static int _ai_print_msg(Object* critter, int type);
-static int _combatai_rating(Object* obj);
 static int aiMessageListInit();
 static int aiMessageListFree();
 
@@ -241,7 +216,7 @@ static Object* _attackerTeamObj = nullptr;
 static Object* _targetTeamObj = nullptr;
 
 // 0x518158 weapPrefOrderings
-static const AttackType _weapPrefOrderings[BEST_WEAPON_COUNT + 1][ATTACK_TYPE_COUNT] = {
+const AttackType _weapPrefOrderings[BEST_WEAPON_COUNT + 1][ATTACK_TYPE_COUNT] = {
     { ATTACK_TYPE_RANGED, ATTACK_TYPE_THROW, ATTACK_TYPE_MELEE, ATTACK_TYPE_UNARMED, ATTACK_TYPE_NONE },
     { ATTACK_TYPE_RANGED, ATTACK_TYPE_THROW, ATTACK_TYPE_MELEE, ATTACK_TYPE_UNARMED, ATTACK_TYPE_NONE }, // BEST_WEAPON_NO_PREF
     { ATTACK_TYPE_MELEE, ATTACK_TYPE_NONE, ATTACK_TYPE_NONE, ATTACK_TYPE_NONE, ATTACK_TYPE_NONE }, // BEST_WEAPON_MELEE
@@ -280,7 +255,7 @@ static char _attack_audio[AI_MESSAGE_SIZE];
 
 // A rule of sfall-E's [CombatAI] section, set by the content (game.cfg
 // [combat_ai]).
-static int aiContentSetting(const char* key, int defaultValue)
+int aiContentSetting(const char* key, int defaultValue)
 {
     int value = defaultValue;
     configGetInt(&gContentConfig, CONTENT_CONFIG_COMBAT_AI_SECTION, key, &value, defaultValue);
@@ -524,6 +499,7 @@ err:
 void aiReset()
 {
     burstDisabledCritters.clear();
+    aiSmartForgetCombat();
 }
 
 // 0x4279FC
@@ -962,7 +938,7 @@ void aiSetDispositionSwitchingEnabled(bool enabled)
 }
 
 // 0x428398
-static int _ai_magic_hands(Object* critter, Object* item, int num)
+int _ai_magic_hands(Object* critter, Object* item, int num)
 {
     reg_anim_begin(ANIMATION_REQUEST_RESERVED);
 
@@ -997,13 +973,14 @@ static int _ai_magic_hands(Object* critter, Object* item, int num)
 
 // ai using drugs
 // 0x428480
-static int _ai_check_drugs(Object* critter)
+int _ai_check_drugs(Object* critter)
 {
     if (critterGetBodyType(critter) != BODY_TYPE_BIPED) {
         return 0;
     }
 
     bool searchCompleted = false;
+    bool healingNeeded = false;
     bool drugUsed = false;
     int drugCount = 0;
     Object* lastItem = aiInfoGetLastItem(critter);
@@ -1055,6 +1032,7 @@ static int _ai_check_drugs(Object* critter)
             Object* drug = inventoryFindByType(critter, ITEM_TYPE_DRUG, &inventoryItemIndex);
             if (drug == nullptr) {
                 searchCompleted = true;
+                healingNeeded = true;
                 break;
             }
 
@@ -1184,20 +1162,31 @@ static int _ai_check_drugs(Object* critter)
     }
 
     if (lastItem != nullptr || (!drugUsed && searchCompleted)) {
+        // sfall-E's LootingCorpses (0x4287B2, 0x4287C8): a drug in a corpse
+        // nearer than the one on the ground is taken instead.
+        bool looting = aiLootingCorpses();
         do {
+            bool looted = false;
             if (lastItem == nullptr) {
                 lastItem = _ai_search_environ(critter, ITEM_TYPE_DRUG);
 
-                if (lastItem == nullptr) {
+                if (looting && aiLootCorpseDrug(critter, ITEM_TYPE_DRUG, healingNeeded, &lastItem) != 0) {
+                    looted = true;
+                } else if (lastItem == nullptr) {
                     lastItem = _ai_search_environ(critter, ITEM_TYPE_MISC);
 
-                    if (lastItem == nullptr) {
+                    if (looting && aiLootCorpseDrug(critter, ITEM_TYPE_MISC, healingNeeded, &lastItem) != 0) {
+                        looted = true;
+                    } else if (lastItem == nullptr) {
                         break;
                     }
                 }
             }
 
-            lastItem = _ai_retrieve_object(critter, lastItem);
+            if (!looted) {
+                lastItem = _ai_retrieve_object(critter, lastItem);
+            }
+
             if (lastItem == nullptr) {
                 break;
             }
@@ -1237,7 +1226,7 @@ static void aiFinishMovement(Object* critter)
 }
 
 // 0x428868 ai_run_away
-static void _ai_run_away(Object* a1, Object* a2)
+void _ai_run_away(Object* a1, Object* a2)
 {
     if (a2 == nullptr) {
         a2 = gDude;
@@ -1285,7 +1274,7 @@ static void _ai_run_away(Object* a1, Object* a2)
 }
 
 // 0x42899C ai_move_away
-static int _ai_move_away(Object* a1, Object* a2, int a3)
+int _ai_move_away(Object* a1, Object* a2, int a3)
 {
     // SFALL: Fix for ai_move_away_ engine function not working correctly in
     // cases when needing to move a distance away from the target: a negative
@@ -1340,7 +1329,7 @@ static int _ai_move_away(Object* a1, Object* a2, int a3)
 }
 
 // 0x428AC4
-static bool _ai_find_friend(Object* a1, int a2, int a3)
+bool _ai_find_friend(Object* a1, int a2, int a3)
 {
     Object* v1 = _ai_find_nearest_team(a1, a1, 1);
     if (v1 == nullptr) {
@@ -1352,7 +1341,9 @@ static bool _ai_find_friend(Object* a1, int a2, int a3)
         return false;
     }
 
-    if (a3 > distance) {
+    // sfall-E (0x428AF5), with its improved AI: Fallout 2 has the comparison
+    // the wrong way round and never walks to the friend.
+    if (aiSmartBehavior() ? distance > a3 : a3 > distance) {
         int v2 = objectGetDistanceBetween(a1, v1) - a3;
         _ai_move_steps_closer(a1, v1, v2, false);
     }
@@ -1391,7 +1382,7 @@ static int _compare_nearer(const void* a1, const void* a2)
 // NOTE: Inlined.
 //
 // 0x428B74
-static void _ai_sort_list_distance(Object** critterList, int length, Object* origin)
+void _ai_sort_list_distance(Object** critterList, int length, Object* origin)
 {
     _combat_obj = origin;
     qsort(critterList, length, sizeof(*critterList), _compare_nearer);
@@ -1428,7 +1419,7 @@ static int _compare_strength(const void* a1, const void* a2)
 // NOTE: Inlined.
 //
 // 0x428BD0
-static void _ai_sort_list_strength(Object** critterList, int length)
+void _ai_sort_list_strength(Object** critterList, int length)
 {
     qsort(critterList, length, sizeof(*critterList), _compare_strength);
 }
@@ -1464,13 +1455,13 @@ static int _compare_weakness(const void* a1, const void* a2)
 // NOTE: Inlined.
 //
 // 0x428C28
-static void _ai_sort_list_weakness(Object** critterList, int length)
+void _ai_sort_list_weakness(Object** critterList, int length)
 {
     qsort(critterList, length, sizeof(*critterList), _compare_weakness);
 }
 
 // 0x428C3C
-static Object* _ai_find_nearest_team(Object* a1, Object* a2, int flags)
+Object* _ai_find_nearest_team(Object* a1, Object* a2, int flags)
 {
     if (a2 == nullptr) {
         return nullptr;
@@ -1499,7 +1490,7 @@ static Object* _ai_find_nearest_team(Object* a1, Object* a2, int flags)
 }
 
 // 0x428CF4
-static Object* _ai_find_nearest_team_in_combat(Object* a1, Object* a2, int flags)
+Object* _ai_find_nearest_team_in_combat(Object* a1, Object* a2, int flags)
 {
     if (a2 == nullptr) {
         return nullptr;
@@ -1530,7 +1521,7 @@ static Object* _ai_find_nearest_team_in_combat(Object* a1, Object* a2, int flags
 }
 
 // 0x428DB0
-static int aiFindAttackers(Object* critter, Object* (&targets)[4])
+int aiFindAttackers(Object* critter, Object* (&targets)[4])
 {
     targets[1] = nullptr;
     targets[2] = nullptr;
@@ -1611,6 +1602,10 @@ static Object* _ai_danger_source(Object* a1)
 {
     if (a1 == nullptr) {
         return nullptr;
+    }
+
+    if (aiSmartBehavior()) {
+        return aiSmartDangerSource(a1, 0);
     }
 
     bool ignoreFleeingCritters = false;
@@ -1868,7 +1863,7 @@ void _caiTeamCombatExit()
 }
 
 // 0x4292D4
-static bool aiHaveAmmo(Object* critter, Object* weapon, Object** ammoPtr)
+bool aiHaveAmmo(Object* critter, Object* weapon, Object** ammoPtr)
 {
     if (ammoPtr != nullptr) {
         *ammoPtr = nullptr;
@@ -1897,7 +1892,7 @@ static bool aiHaveAmmo(Object* critter, Object* weapon, Object** ammoPtr)
     return false;
 }
 
-static int aiGetWeaponRangeForHitMode(Object* critter, Object* weapon, HitMode hitMode)
+int aiGetWeaponRangeForHitMode(Object* critter, Object* weapon, HitMode hitMode)
 {
     if (weapon == nullptr) {
         if (critterFlagCheck(critter, CRITTER_LONG_LIMBS)) {
@@ -1937,7 +1932,7 @@ static int aiGetWeaponRangeForHitMode(Object* critter, Object* weapon, HitMode h
     return range;
 }
 
-static bool aiWeaponAttackInRange(Object* critter, Object* weapon, Object* target)
+bool aiWeaponAttackInRange(Object* critter, Object* weapon, Object* target)
 {
     int distance = objectGetDistanceBetween(critter, target);
     if (aiGetWeaponRangeForHitMode(critter, weapon, HIT_MODE_RIGHT_WEAPON_PRIMARY) >= distance) {
@@ -2014,7 +2009,7 @@ static bool _caiHasWeapPrefType(AiPacket* ai, AttackType attackType)
 }
 
 // 0x4293BC
-static Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender)
+Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon2, Object* defender)
 {
     if (attacker == nullptr) {
         return nullptr;
@@ -2169,7 +2164,7 @@ static Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon
 }
 
 // 0x4298EC
-static bool _ai_can_use_weapon(Object* critter, Object* weapon, HitMode hitMode)
+bool _ai_can_use_weapon(Object* critter, Object* weapon, HitMode hitMode)
 {
     bool result = critterCanUseWeapon(critter, weapon, hitMode);
 
@@ -2297,7 +2292,7 @@ Object* _ai_search_inven_armor(Object* critter)
 // and the iteam is a something healing.
 //
 // 0x429B44
-static bool aiCanUseItem(Object* critter, Object* item)
+bool aiCanUseItem(Object* critter, Object* item)
 {
     if (critter == nullptr) {
         return false;
@@ -2376,7 +2371,7 @@ static bool aiCanUseItem(Object* critter, Object* item)
 static bool aiCanPickUpWeaponThisTurn(Object* critter, int distance)
 {
     int actionPoints = critter->data.critter.combat.ap;
-    if (actionPoints != critterGetStat(critter, STAT_MAXIMUM_ACTION_POINTS)) {
+    if (actionPoints != critterGetStat(critter, STAT_MAXIMUM_ACTION_POINTS) + aiSmartAttackerBonusAp()) {
         return true;
     }
 
@@ -2397,7 +2392,7 @@ static bool aiCanPickUpWeaponThisTurn(Object* critter, int distance)
 // Find best item type to use?
 //
 // 0x429C18
-static Object* _ai_search_environ(Object* critter, ItemType itemType)
+Object* _ai_search_environ(Object* critter, ItemType itemType)
 {
     if (critterGetBodyType(critter) != BODY_TYPE_BIPED) {
         return nullptr;
@@ -2415,6 +2410,7 @@ static Object* _ai_search_environ(Object* critter, ItemType itemType)
     int perception = critterGetStat(critter, STAT_PERCEPTION) + 5;
     Object* item2 = critterGetItem2(critter);
     bool pickUpFix = itemType == ITEM_TYPE_WEAPON && aiContentSetting("item_pickup_fix", 0) != 0;
+    bool smart = aiSmartBehavior();
 
     Object* foundItem = nullptr;
 
@@ -2432,7 +2428,8 @@ static Object* _ai_search_environ(Object* critter, ItemType itemType)
         if (itemGetType(item) == itemType) {
             switch (itemType) {
             case ITEM_TYPE_WEAPON:
-                if (_ai_can_use_weapon(critter, item, HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
+                if (_ai_can_use_weapon(critter, item, HIT_MODE_RIGHT_WEAPON_PRIMARY)
+                    && (!smart || aiSmartWeaponHasAmmoAround(item, critter))) {
                     foundItem = item;
                 }
                 break;
@@ -2486,7 +2483,7 @@ static Object* aiInventoryFindObject(Object* owner, Object* object)
     return nullptr;
 }
 
-static Object* _ai_retrieve_object(Object* critter, Object* item)
+Object* _ai_retrieve_object(Object* critter, Object* item)
 {
     if (actionPickUp(critter, item) != 0) {
         return nullptr;
@@ -2517,7 +2514,7 @@ static Object* _ai_retrieve_object(Object* critter, Object* item)
 }
 
 // 0x429DB4
-static HitMode _ai_pick_hit_mode(Object* attacker, Object* weapon, Object* defender)
+HitMode _ai_pick_hit_mode(Object* attacker, Object* weapon, Object* defender)
 {
     if (weapon == nullptr) {
         return HIT_MODE_PUNCH;
@@ -2629,18 +2626,20 @@ static HitMode _ai_pick_hit_mode(Object* attacker, Object* weapon, Object* defen
 }
 
 // 0x429FC8
-static int _ai_move_steps_closer(Object* critter, Object* target, int actionPoints, bool taunt)
+int _ai_move_steps_closer(Object* critter, Object* target, int actionPoints, bool taunt, int ignore)
 {
     if (actionPoints <= 0) {
         return -1;
     }
 
+    // sfall-E (0x429FDB): its improved AI can have a critter step up to its
+    // target whatever the packet's distance says.
     DistanceMode distance = aiGetDistance(critter);
-    if (distance == DISTANCE_STAY) {
+    if (distance == DISTANCE_STAY && ignore != AI_MOVE_CLOSER_IGNORE_STAY) {
         return -1;
     }
 
-    if (distance == DISTANCE_STAY_CLOSE) {
+    if (distance == DISTANCE_STAY_CLOSE && ignore == AI_MOVE_CLOSER_IGNORE_NONE) {
         if (target != gDude) {
             int currentDistance = objectGetDistanceBetween(critter, gDude);
             if (currentDistance > 5
@@ -2673,11 +2672,20 @@ static int _ai_move_steps_closer(Object* critter, Object* target, int actionPoin
 
     if (pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, _obj_blocking_at) == 0) {
         _moveBlockObj = nullptr;
-        if (pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, _obj_ai_blocking_at) == 0
+        // sfall-E (0x42A0BF, 0x42A0D6), here with its improved AI: whenever
+        // a critter is in the way, the one that really closes the way is
+        // looked for, and a friend among them is asked to step aside.
+        bool clearPath = aiSmartBehavior();
+        if ((pathfinderFindPath(critter, critter->tile, target->tile, nullptr, 0, _obj_ai_blocking_at) == 0 || clearPath)
             && _moveBlockObj != nullptr
             && ProtoId(_moveBlockObj).objectType() == OBJ_TYPE_CRITTER) {
             if (shouldUnhide) {
                 target->flags &= ~OBJECT_HIDDEN;
+            }
+
+            if (clearPath) {
+                _moveBlockObj = aiSmartClearMovePath(critter, target, _moveBlockObj);
+                reg_anim_begin(ANIMATION_REQUEST_RESERVED);
             }
 
             target = _moveBlockObj;
@@ -2765,7 +2773,7 @@ static Object* aiMultihexMoveIsBlocking(Object* critter, int tile)
 }
 
 // 0x42A1D4
-static int _cai_retargetTileFromFriendlyFire(Object* source, Object* target, int* tilePtr)
+int _cai_retargetTileFromFriendlyFire(Object* source, Object* target, int* tilePtr)
 {
     if (source == nullptr) {
         return -1;
@@ -2909,7 +2917,7 @@ static bool _cai_attackWouldIntersect(Object* attacker, Object* defender, Object
 }
 
 // 0x42A5B8
-static int _ai_switch_weapons(Object* attacker, HitMode* hitMode, Object** weapon, Object* defender)
+int _ai_switch_weapons(Object* attacker, HitMode* hitMode, Object** weapon, Object* defender)
 {
     *weapon = nullptr;
     *hitMode = HIT_MODE_PUNCH;
@@ -2920,6 +2928,13 @@ static int _ai_switch_weapons(Object* attacker, HitMode* hitMode, Object** weapo
         *hitMode = _ai_pick_hit_mode(attacker, bestWeapon, defender);
     } else {
         Object* nearbyWeapon = _ai_search_environ(attacker, ITEM_TYPE_WEAPON);
+        if (aiLootingCorpses()) {
+            int rc = aiLootCorpseWeapon(attacker, defender, weapon, hitMode, nearbyWeapon);
+            if (rc <= 0) {
+                return rc;
+            }
+        }
+
         if (nearbyWeapon == nullptr) {
             if (weaponGetActionPointCost(attacker, *hitMode, 0) <= attacker->data.critter.combat.ap) {
                 return 0;
@@ -2954,7 +2969,8 @@ static HitLocation _ai_called_shot(Object* attacker, Object* defender, HitMode h
     if (weaponGetActionPointCost(attacker, hitMode, true) <= attacker->data.critter.combat.ap) {
         if (critterCanAim(attacker, hitMode)) {
             AiPacket* ai = aiGetPacket(attacker);
-            if (randomBetween(1, ai->called_freq) == 1) {
+            if (randomBetween(1, ai->called_freq) == 1
+                || (aiSmartBehavior() && aiSmartCalledShotUpClose(attacker, defender, ai->called_freq))) {
                 int intelligenceRequired = 5;
                 switch (settings.preferences.combat_difficulty) {
                 case COMBAT_DIFFICULTY_EASY:
@@ -2995,6 +3011,7 @@ static int _ai_attack(Object* attacker, Object* defender, HitMode hitMode)
     _combat_turn_run();
 
     HitLocation hitLocation = _ai_called_shot(attacker, defender, hitMode);
+    aiSmartNoteAttack(attacker, defender);
     if (_combat_attack(attacker, defender, hitMode, hitLocation)) {
         return -1;
     }
@@ -3005,7 +3022,7 @@ static int _ai_attack(Object* attacker, Object* defender, HitMode hitMode)
 }
 
 // 0x42A7D8
-static int _ai_try_attack(Object* attacker, Object* defender)
+int _ai_try_attack(Object* attacker, Object* defender)
 {
     critterSetWhoHitMe(attacker, defender);
 
@@ -3020,6 +3037,12 @@ static int _ai_try_attack(Object* attacker, Object* defender)
     HitMode hitMode = _ai_pick_hit_mode(attacker, weapon, defender);
     int minToHit = aiGetPacket(attacker)->min_to_hit;
 
+    // sfall-E's SmartBehavior and LootingCorpses change this function at the
+    // addresses given below.
+    bool smart = aiSmartBehavior();
+    bool looting = aiLootingCorpses();
+    bool weaponSwitched = false;
+
     int actionPoints = attacker->data.critter.combat.ap;
     int safeDistance = 0;
     int actionPointsToUse = 0;
@@ -3031,9 +3054,11 @@ static int _ai_try_attack(Object* attacker, Object* defender)
         // instead of always the primary weapon hit mode.
         if (_combat_safety_invalidate_weapon(attacker, weapon, hitMode, defender, &safeDistance)) {
             _ai_switch_weapons(attacker, &hitMode, &weapon, defender);
+            weaponSwitched = true;
         }
     } else {
         _ai_switch_weapons(attacker, &hitMode, &weapon, defender);
+        weaponSwitched = true;
     }
 
     unsigned char rotations[kPathfinderMaxPathLength];
@@ -3044,7 +3069,21 @@ static int _ai_try_attack(Object* attacker, Object* defender)
             break;
         }
 
-        CombatBadShot reason = _combat_check_bad_shot(attacker, defender, hitMode, false);
+        CombatBadShot reason;
+        if (smart) {
+            // 0x42A92F. The attacker's action points are read again: it may
+            // have moved or changed weapons since the last try.
+            actionPoints = attacker->data.critter.combat.ap;
+            int smartReason = aiSmartCheckAttack(attacker, defender, &weapon, &hitMode, attempt, safeDistance, weaponSwitched);
+            weaponSwitched = false;
+            if (smartReason == AI_SMART_ATTACK_NO_ACTION_POINTS || smartReason == AI_SMART_ATTACK_TARGET_DEAD) {
+                return smartReason;
+            }
+            reason = static_cast<CombatBadShot>(smartReason);
+        } else {
+            reason = _combat_check_bad_shot(attacker, defender, hitMode, false);
+        }
+
         if (reason == COMBAT_BAD_SHOT_NO_AMMO) {
             // If the secondary attack (for example, burst fire) does not have enough ammo,
             // try the primary attack, which may have a lower ammo cost.
@@ -3088,6 +3127,11 @@ static int _ai_try_attack(Object* attacker, Object* defender)
                 }
             } else {
                 ammo = _ai_search_environ(attacker, ITEM_TYPE_AMMO);
+                // 0x42AA25.
+                if (looting && aiLootCorpseAmmo(attacker, weapon, ammo) != 0) {
+                    continue;
+                }
+
                 if (ammo != nullptr) {
                     ammo = _ai_retrieve_object(attacker, ammo);
                     if (ammo != nullptr) {
@@ -3132,7 +3176,7 @@ static int _ai_try_attack(Object* attacker, Object* defender)
             // sfall's NPCSwitchingWeaponFix (0x42AB57). Off, as in Fallout 2,
             // it goes straight for another weapon.
             int switchFixRc = 1;
-            if (aiContentSetting("npc_switching_weapon_fix", 1) != 0) {
+            if (smart || aiContentSetting("npc_switching_weapon_fix", 1) != 0) {
                 switchFixRc = aiTryAttackSwitchFix(attacker, defender, &hitMode, &weapon);
             }
 
@@ -3153,20 +3197,36 @@ static int _ai_try_attack(Object* attacker, Object* defender)
             if (toHitNoRange < minToHit) {
                 // hit chance is too low even at point blank range (not taking range into account)
                 debugPrint("%s: FLEEING: Can't possibly Hit Target!", critterGetName(attacker));
-                _ai_run_away(attacker, defender);
-                // SFALL: Not fleeing for the rest of combat (see
-                // `CRITTER_MANEUVER_RETARGET`). Not when the target is beyond
-                // its max distance: then it disengages, and `_combat_sequence`
-                // takes out only critters whose maneuver is just that.
-                if ((attacker->data.critter.combat.maneuver & CRITTER_MANEUVER_DISENGAGING) == CRITTER_MANEUVER_NONE) {
-                    attacker->data.critter.combat.maneuver |= CRITTER_MANEUVER_RETARGET;
+                if (smart) {
+                    // 0x42ABA8.
+                    int badToHit = aiSmartBadToHit(attacker, defender, hitMode, &defender);
+                    if (badToHit == AI_SMART_BAD_TO_HIT_NEW_TARGET) {
+                        continue;
+                    }
+
+                    if (badToHit == AI_SMART_BAD_TO_HIT_FLEE) {
+                        _ai_run_away(attacker, defender);
+                        return 0;
+                    }
+                } else {
+                    _ai_run_away(attacker, defender);
+                    // SFALL: Not fleeing for the rest of combat (see
+                    // `CRITTER_MANEUVER_RETARGET`). Not when the target is beyond
+                    // its max distance: then it disengages, and `_combat_sequence`
+                    // takes out only critters whose maneuver is just that.
+                    if ((attacker->data.critter.combat.maneuver & CRITTER_MANEUVER_DISENGAGING) == CRITTER_MANEUVER_NONE) {
+                        attacker->data.critter.combat.maneuver |= CRITTER_MANEUVER_RETARGET;
+                    }
+                    return 0;
                 }
-                return 0;
             }
 
             if (weapon != nullptr) {
-                if (_ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
-                    return -1;
+                // 0x42ABD7.
+                if (!smart || !aiSmartMoveToAttackTile(attacker, defender, &hitMode)) {
+                    if (_ai_move_steps_closer(attacker, defender, actionPoints, taunt) == -1) {
+                        return -1;
+                    }
                 }
                 taunt = false;
             } else {
@@ -3180,8 +3240,11 @@ static int _ai_try_attack(Object* attacker, Object* defender)
             }
         } else if (reason == COMBAT_BAD_SHOT_AIM_BLOCKED) {
             // aim is blocked
-            if (_ai_move_steps_closer(attacker, defender, attacker->data.critter.combat.ap, taunt) == -1) {
-                return -1;
+            // 0x42AC55.
+            if (!smart || !aiSmartMoveToShootTile(attacker, defender, &hitMode)) {
+                if (_ai_move_steps_closer(attacker, defender, attacker->data.critter.combat.ap, taunt) == -1) {
+                    return -1;
+                }
             }
             taunt = false;
         } else if (reason == COMBAT_BAD_SHOT_OK) {
@@ -3192,21 +3255,40 @@ static int _ai_try_attack(Object* attacker, Object* defender)
                 }
             }
 
-            if (accuracy < minToHit) {
+            bool approach = accuracy < minToHit;
+            if (approach) {
                 int toHitNoRange = _determine_to_hit_no_range(attacker, defender, HIT_LOCATION_UNCALLED, hitMode, rotations);
                 if (toHitNoRange < minToHit) {
                     debugPrint("%s: FLEEING: Can't possibly Hit Target!", critterGetName(attacker));
-                    _ai_run_away(attacker, defender);
-                    // SFALL: Not fleeing for the rest of combat (see
-                    // `CRITTER_MANEUVER_RETARGET`). Not when the target is beyond
-                    // its max distance: then it disengages, and `_combat_sequence`
-                    // takes out only critters whose maneuver is just that.
-                    if ((attacker->data.critter.combat.maneuver & CRITTER_MANEUVER_DISENGAGING) == CRITTER_MANEUVER_NONE) {
-                        attacker->data.critter.combat.maneuver |= CRITTER_MANEUVER_RETARGET;
-                    }
-                    return 0;
-                }
+                    if (smart) {
+                        // 0x42ACE5. It attacks from where it stands.
+                        int badToHit = aiSmartBadToHit(attacker, defender, hitMode, &defender);
+                        if (badToHit == AI_SMART_BAD_TO_HIT_NEW_TARGET) {
+                            continue;
+                        }
 
+                        if (badToHit == AI_SMART_BAD_TO_HIT_FLEE) {
+                            _ai_run_away(attacker, defender);
+                            return 0;
+                        }
+
+                        approach = false;
+                        taunt = false;
+                    } else {
+                        _ai_run_away(attacker, defender);
+                        // SFALL: Not fleeing for the rest of combat (see
+                        // `CRITTER_MANEUVER_RETARGET`). Not when the target is beyond
+                        // its max distance: then it disengages, and `_combat_sequence`
+                        // takes out only critters whose maneuver is just that.
+                        if ((attacker->data.critter.combat.maneuver & CRITTER_MANEUVER_DISENGAGING) == CRITTER_MANEUVER_NONE) {
+                            attacker->data.critter.combat.maneuver |= CRITTER_MANEUVER_RETARGET;
+                        }
+                        return 0;
+                    }
+                }
+            }
+
+            if (approach) {
                 if (actionPoints > 0) {
                     int pathLength = pathfinderFindPath(attacker, attacker->tile, defender->tile, rotations, 0, _obj_blocking_at);
                     if (pathLength == 0) {
@@ -3247,12 +3329,25 @@ static int _ai_try_attack(Object* attacker, Object* defender)
                 }
 
                 taunt = false;
-                if (_ai_attack(attacker, defender, hitMode) == -1 || weaponGetActionPointCost(attacker, hitMode, 0) > attacker->data.critter.combat.ap) {
+            }
+
+            if (_ai_attack(attacker, defender, hitMode) == -1) {
+                return -1;
+            }
+
+            if (weaponGetActionPointCost(attacker, hitMode, 0) > attacker->data.critter.combat.ap) {
+                if (!smart) {
                     return -1;
                 }
-            } else {
-                if (_ai_attack(attacker, defender, hitMode) == -1 || weaponGetActionPointCost(attacker, hitMode, 0) > attacker->data.critter.combat.ap) {
-                    return -1;
+
+                // 0x42AE40, 0x42AE7F.
+                int attackResult = aiSmartCheckAttackResult(attacker, defender, &weapon, &hitMode);
+                if (attackResult == AI_SMART_ATTACK_LOST_WEAPON) {
+                    if (_ai_switch_weapons(attacker, &hitMode, &weapon, defender) == -1) {
+                        return -1;
+                    }
+                } else if (attackResult != AI_SMART_ATTACK_RETRY) {
+                    return attackResult;
                 }
             }
         }
@@ -3314,6 +3409,8 @@ void aiAttemptWeaponReload(Object* critter, int animate)
 // 0x42AF78
 void _combat_ai_begin(int a1, void* a2)
 {
+    aiSmartForgetCombat();
+
     _curr_crit_num = a1;
 
     if (a1 != 0) {
@@ -3329,6 +3426,8 @@ void _combat_ai_begin(int a1, void* a2)
 // 0x42AFBC
 void _combat_ai_over()
 {
+    aiSmartForgetCombat();
+
     if (_curr_crit_num) {
         internal_free(_curr_crit_list);
     }
@@ -3403,7 +3502,7 @@ int _cai_perform_distance_prefs(Object* a1, Object* a2)
 }
 
 // 0x42B100
-static int _cai_get_min_hp(AiPacket* ai)
+int _cai_get_min_hp(AiPacket* ai)
 {
     if (ai == nullptr) {
         return 0;
@@ -3422,6 +3521,11 @@ static int _cai_get_min_hp(AiPacket* ai)
 // 0x42B130
 void _combat_ai(Object* a1, Object* a2)
 {
+    if (aiSmartBehavior()) {
+        aiSmartCombatAi(a1, a2);
+        return;
+    }
+
     // 0x51820C
     static const int aiPartyMemberDistances[DISTANCE_COUNT] = {
         5,
@@ -3862,7 +3966,7 @@ Object* _combat_ai_random_target(Attack* attack)
 }
 
 // 0x42B90C
-static int _combatai_rating(Object* obj)
+int _combatai_rating(Object* obj)
 {
     int melee_damage;
     Object* item;
@@ -4076,6 +4180,8 @@ void _combatai_notify_friends(Object* a1)
 // 0x42BD28
 void _combatai_delete_critter(Object* obj)
 {
+    aiSmartDeleteCritter(obj);
+
     // TODO: Check entire function.
     for (int i = 0; i < _curr_crit_num; i++) {
         if (obj == _curr_crit_list[i]) {

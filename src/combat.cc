@@ -10,6 +10,7 @@
 #include "art.h"
 #include "color.h"
 #include "combat_ai.h"
+#include "combat_ai_smart.h"
 #include "content_config.h"
 #include "critter.h"
 #include "db.h"
@@ -2334,7 +2335,7 @@ bool _combat_safety_invalidate_weapon(Object* attacker, Object* weapon, HitMode 
 // `AIHelpers::CheckShootAndFriendlyInLineOfFire`): the first critter of
 // [team] or other blocking object in the line of fire from [object] to
 // [targetTile]; critters of other teams are shot through.
-static Object* combatShootAndFriendlyInLineOfFire(Object* object, int targetTile, int team)
+Object* combatShootAndFriendlyInLineOfFire(Object* object, int targetTile, int team)
 {
     if (object != nullptr && ProtoId(object).objectType() == OBJ_TYPE_CRITTER && object->data.critter.combat.team != team) {
         int objectTile = object->tile;
@@ -2516,6 +2517,13 @@ static bool _combat_safety_invalidate_weapon_func(Object* attacker, Object* weap
     }
 
     return false;
+}
+
+// The critters fighting now, as against those on the map that stay out of it.
+int combatGetCombatants(Object*** combatantsPtr)
+{
+    *combatantsPtr = _combat_list;
+    return _list_com;
 }
 
 // 0x4217BC
@@ -3468,7 +3476,9 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                     tileWindowRefreshRect(&rect, obj->elevation);
                 }
 
-                int retryMinAp = settings.combat_ai.npcs_try_to_spend_extra_ap;
+                // sfall-E: its improved AI spends the extra action points
+                // itself, and NPCsTryToSpendExtraAP is off with it.
+                int retryMinAp = aiSmartBehavior() ? 0 : settings.combat_ai.npcs_try_to_spend_extra_ap;
                 int lastRetryAp = 0;
                 Object* target = _gcsd != nullptr ? _gcsd->defender : nullptr;
                 while (true) {
@@ -6107,6 +6117,7 @@ void _combat_attack_this(Object* target)
     }
 
     if (!aiming) {
+        aiSmartNoteAttack(gDude, target);
         _combat_attack(gDude, target, hitMode, HIT_LOCATION_UNCALLED);
         return;
     }
@@ -6117,6 +6128,7 @@ void _combat_attack_this(Object* target)
 
     HitLocation hitLocation;
     if (calledShotSelectHitLocation(target, &hitLocation, hitMode) != -1) {
+        aiSmartNoteAttack(gDude, target);
         _combat_attack(gDude, target, hitMode, hitLocation);
     }
 }

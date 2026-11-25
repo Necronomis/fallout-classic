@@ -21,6 +21,8 @@ int combatLoad(File* stream);
 int combatSave(File* stream);
 bool _combat_safety_invalidate_weapon(Object* attacker, Object* weapon, HitMode hitMode, Object* defender, int* safeDistancePtr);
 bool _combatTestIncidentalHit(Object* attacker, Object* defender, Object* attackerFriend, Object* weapon);
+Object* combatShootAndFriendlyInLineOfFire(Object* object, int targetTile, int team);
+int combatGetCombatants(Object*** combatantsPtr);
 Object* _combat_whose_turn();
 void _combat_data_init(Object* obj);
 Object* aiInfoGetFriendlyDead(Object* obj);
