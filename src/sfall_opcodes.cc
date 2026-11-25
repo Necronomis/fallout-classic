@@ -443,6 +443,30 @@ static void op_get_config_setting(Program* program)
     programStackPushInteger(program, value);
 }
 
+// array_key_exists (sfall 5): whether |key| is a key of the array.
+static void op_array_key_exists(Program* program)
+{
+    ProgramValue key = programStackPopValue(program);
+    ArrayId arrayId = programStackPopInteger(program);
+
+    bool exists = false;
+    int length = LenArray(arrayId);
+    for (int index = 0; index < length && !exists; index++) {
+        ProgramValue candidate = GetArrayKey(arrayId, index, program);
+        if (candidate.isString() && key.isString()) {
+            exists = strcmp(programGetString(program, candidate.opcode, candidate.integerValue),
+                         programGetString(program, key.opcode, key.integerValue))
+                == 0;
+        } else if (candidate.isInt() && key.isInt()) {
+            exists = candidate.integerValue == key.integerValue;
+        } else if (candidate.isFloat() && key.isFloat()) {
+            exists = candidate.floatValue == key.floatValue;
+        }
+    }
+
+    programStackPushInteger(program, exists ? 1 : 0);
+}
+
 // sfall 5: the value plus one. Its compiler writes "++" with it.
 static void op_increment(Program* program)
 {
@@ -2698,6 +2722,8 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x8256, op_get_array_key);
     // 0x8257 - int   arrayexpr(any key, any value)
     interpreterRegisterOpcode(0x8257, op_arrayexpr);
+    // 0x8258 - int   array_key_exists(int array, any key) (sfall 5)
+    interpreterRegisterOpcode(0x8258, op_array_key_exists);
 
     // 0x81a0 - void set_pickpocket_max(int percentage)
     // 0x81a1 - void set_hit_chance_max(int percentage)
