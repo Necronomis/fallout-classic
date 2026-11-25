@@ -322,6 +322,24 @@ void tickersExecute()
 
     gTickerLastTimestamp = getTicks();
 
+    // CE: A ticker can open a screen that waits for input (a global script
+    // showing a window does), which runs the tickers again from inside this
+    // loop. Removed tickers are therefore freed only by the outermost run,
+    // once nothing walks the list any more.
+    static int depth = 0;
+    depth++;
+
+    for (TickerListNode* curr = gTickerListHead; curr != nullptr; curr = curr->next) {
+        if ((curr->flags & 1) == 0) {
+            curr->proc();
+        }
+    }
+
+    depth--;
+    if (depth != 0) {
+        return;
+    }
+
     TickerListNode* curr = gTickerListHead;
     TickerListNode** currPtr = &(gTickerListHead);
 
@@ -332,7 +350,6 @@ void tickersExecute()
 
             internal_free(curr);
         } else {
-            curr->proc();
             currPtr = &(curr->next);
         }
         curr = next;
