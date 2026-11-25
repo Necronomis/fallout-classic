@@ -40,6 +40,7 @@
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_callbacks.h"
+#include "stat.h"
 #include "svga.h"
 #include "text_object.h"
 #include "tile.h"
@@ -1463,6 +1464,8 @@ static void _map_fix_critter_combat_data()
         if (object->data.critter.combat.whoHitMeCid == -1) {
             object->data.critter.combat.whoHitMe = nullptr;
         }
+
+        critterUpdateDerivedHitPoints(object);
     }
 }
 

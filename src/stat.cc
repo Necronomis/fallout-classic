@@ -1,6 +1,7 @@
 #include "stat.h"
 
 #include <charconv>
+#include <math.h>
 #include <stdio.h>
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include "combat.h"
 #include "content_config.h"
 #include "critter.h"
+#include "debug.h"
 #include "display_monitor.h"
 #include "game.h"
 #include "game_sound.h"
@@ -26,6 +28,7 @@
 #include "proto.h"
 #include "random.h"
 #include "scripts.h"
+#include "sfall_config.h"
 #include "skill.h"
 #include "svga.h"
 #include "tile.h"
@@ -139,6 +142,21 @@ static bool pcExperienceTableParseToken(std::string_view token, int* value)
     return result.ec == std::errc() && result.ptr == token.data() + token.size();
 }
 
+// SFALL: DerivedStats. A derived stat is
+// base + floor(sum((special + shift) * multi)), not below min.
+struct DerivedStatFormula {
+    int base;
+    int min;
+    int shift[PRIMARY_STAT_COUNT];
+    double multi[PRIMARY_STAT_COUNT];
+};
+
+static bool gDerivedStatFormulasLoaded = false;
+static bool gDerivedHitPointsUseBonusStats = false;
+static DerivedStatFormula gDerivedStatFormulas[STAT_POISON_RESISTANCE + 1];
+
+static void derivedStatFormulasInit();
+static int derivedStatCompute(Stat stat, const int* primaryStats);
 static void statResetBounds();
 static int statGetMaximum(Object* critter, Stat stat);
 static int statGetMinimum(Object* critter, Stat stat);
@@ -153,6 +171,7 @@ int statsInit()
     // NOTE: Uninline.
     pcStatsReset();
     pcExperienceTableInit();
+    derivedStatFormulasInit();
 
     if (!messageListInit(&gStatsMessageList)) {
         return -1;
@@ -718,9 +737,139 @@ void protoCritterDataResetStats(CritterProtoData* data)
     }
 }
 
+static bool derivedStatHasFormula(int stat)
+{
+    return stat >= STAT_MAXIMUM_HIT_POINTS
+        && stat <= STAT_POISON_RESISTANCE
+        && (stat < STAT_DAMAGE_THRESHOLD || stat > STAT_DAMAGE_RESISTANCE_EXPLOSION);
+}
+
+static void derivedStatFormulasInit()
+{
+    gDerivedStatFormulasLoaded = false;
+
+    char* statsFile = nullptr;
+    configGetString(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_DERIVED_STATS_FILE_KEY, &statsFile);
+    if (statsFile == nullptr || statsFile[0] == '\0') {
+        return;
+    }
+
+    ScopedConfig config { statsFile, false };
+    if (!config) {
+        debugPrint("Derived stats config %s not found.\n", statsFile);
+        return;
+    }
+
+    configGetBool(config.get(), "Main", "HPDependOnBonusStats", &gDerivedHitPointsUseBonusStats, false);
+
+    for (auto& formula : gDerivedStatFormulas) {
+        formula = {};
+    }
+
+    // The game's own formulas, which the file changes piece by piece.
+    gDerivedStatFormulas[STAT_MAXIMUM_HIT_POINTS].base = 15;
+    gDerivedStatFormulas[STAT_MAXIMUM_HIT_POINTS].multi[STAT_STRENGTH] = 1;
+    gDerivedStatFormulas[STAT_MAXIMUM_HIT_POINTS].multi[STAT_ENDURANCE] = 2;
+    gDerivedStatFormulas[STAT_MAXIMUM_ACTION_POINTS].base = 5;
+    gDerivedStatFormulas[STAT_MAXIMUM_ACTION_POINTS].multi[STAT_AGILITY] = 0.5;
+    gDerivedStatFormulas[STAT_ARMOR_CLASS].multi[STAT_AGILITY] = 1;
+    gDerivedStatFormulas[STAT_MELEE_DAMAGE].min = 1;
+    gDerivedStatFormulas[STAT_MELEE_DAMAGE].shift[STAT_STRENGTH] = -5;
+    gDerivedStatFormulas[STAT_MELEE_DAMAGE].multi[STAT_STRENGTH] = 1;
+    gDerivedStatFormulas[STAT_CARRY_WEIGHT].base = 25;
+    gDerivedStatFormulas[STAT_CARRY_WEIGHT].multi[STAT_STRENGTH] = 25;
+    gDerivedStatFormulas[STAT_SEQUENCE].multi[STAT_PERCEPTION] = 2;
+    gDerivedStatFormulas[STAT_HEALING_RATE].min = 1;
+    gDerivedStatFormulas[STAT_HEALING_RATE].multi[STAT_ENDURANCE] = 1.0 / 3.0;
+    gDerivedStatFormulas[STAT_CRITICAL_CHANCE].multi[STAT_LUCK] = 1;
+    gDerivedStatFormulas[STAT_RADIATION_RESISTANCE].multi[STAT_ENDURANCE] = 2;
+    gDerivedStatFormulas[STAT_POISON_RESISTANCE].multi[STAT_ENDURANCE] = 5;
+
+    for (int stat = STAT_MAXIMUM_HIT_POINTS; stat <= STAT_POISON_RESISTANCE; stat++) {
+        if (!derivedStatHasFormula(stat)) {
+            continue;
+        }
+
+        DerivedStatFormula* formula = &(gDerivedStatFormulas[stat]);
+
+        char section[8];
+        snprintf(section, sizeof(section), "%d", stat);
+        configGetInt(config.get(), section, "base", &(formula->base));
+        configGetInt(config.get(), section, "min", &(formula->min));
+
+        for (int primaryStat = 0; primaryStat < PRIMARY_STAT_COUNT; primaryStat++) {
+            char key[16];
+            snprintf(key, sizeof(key), "shift%d", primaryStat);
+            configGetInt(config.get(), section, key, &(formula->shift[primaryStat]));
+            snprintf(key, sizeof(key), "multi%d", primaryStat);
+            configGetDouble(config.get(), section, key, &(formula->multi[primaryStat]));
+        }
+    }
+
+    gDerivedStatFormulasLoaded = true;
+}
+
+static int derivedStatCompute(Stat stat, const int* primaryStats)
+{
+    const DerivedStatFormula* formula = &(gDerivedStatFormulas[stat]);
+
+    double sum = 0;
+    for (int primaryStat = 0; primaryStat < PRIMARY_STAT_COUNT; primaryStat++) {
+        sum += (primaryStats[primaryStat] + formula->shift[primaryStat]) * formula->multi[primaryStat];
+    }
+
+    return std::max(formula->base + static_cast<int>(floor(sum)), formula->min);
+}
+
+// SFALL: DerivedStats. On entering a map sfall gives every critter outside
+// the party the hit points its formula makes.
+void critterUpdateDerivedHitPoints(Object* critter)
+{
+    if (!gDerivedStatFormulasLoaded || objectIsPartyMember(critter)) {
+        return;
+    }
+
+    int primaryStats[PRIMARY_STAT_COUNT];
+    for (Stat stat = STAT_STRENGTH; stat < PRIMARY_STAT_COUNT; stat++) {
+        primaryStats[stat] = gDerivedHitPointsUseBonusStats
+            ? critterGetStat(critter, stat)
+            : critterGetBaseStatWithTraitModifier(critter, stat);
+    }
+
+    int hitPoints = derivedStatCompute(STAT_MAXIMUM_HIT_POINTS, primaryStats);
+
+    Proto* proto;
+    if (protoGetProto(critter, &proto) != -1 && proto->critter.data.baseStats[STAT_MAXIMUM_HIT_POINTS] != hitPoints) {
+        proto->critter.data.baseStats[STAT_MAXIMUM_HIT_POINTS] = hitPoints;
+        critter->data.critter.hp = hitPoints + proto->critter.data.bonusStats[STAT_MAXIMUM_HIT_POINTS];
+    }
+}
+
 // 0x4AF6FC
 void critterUpdateDerivedStats(Object* critter)
 {
+    if (gDerivedStatFormulasLoaded) {
+        int baseStats[PRIMARY_STAT_COUNT];
+        int levelStats[PRIMARY_STAT_COUNT];
+        for (Stat stat = STAT_STRENGTH; stat < PRIMARY_STAT_COUNT; stat++) {
+            levelStats[stat] = critterGetStat(critter, stat);
+            baseStats[stat] = critterGetBaseStatWithTraitModifier(critter, stat);
+        }
+
+        Proto* proto;
+        protoGetProto(critter, &proto);
+        CritterProtoData* data = &(proto->critter.data);
+
+        data->baseStats[STAT_MAXIMUM_HIT_POINTS] = derivedStatCompute(STAT_MAXIMUM_HIT_POINTS, gDerivedHitPointsUseBonusStats ? levelStats : baseStats);
+        for (int stat = STAT_MAXIMUM_ACTION_POINTS; stat <= STAT_POISON_RESISTANCE; stat++) {
+            if (derivedStatHasFormula(stat)) {
+                data->baseStats[stat] = derivedStatCompute(static_cast<Stat>(stat), levelStats);
+            }
+        }
+
+        return;
+    }
+
     int strength = critterGetStat(critter, STAT_STRENGTH);
     int perception = critterGetStat(critter, STAT_PERCEPTION);
     int endurance = critterGetStat(critter, STAT_ENDURANCE);
