@@ -75,16 +75,13 @@ already has one or more of its team-mates standing next to it, it does not take 
 it comes to. Of the six hexes around the target it picks the free one that is furthest round from
 its team-mates, so three attackers end up on three sides instead of in a clump.
 
-It considers the hexes it can reach this turn or next. It will not pick a hex that costs it an
-attack: if the nearest hex would let it attack twice this turn, only hexes that still allow two
-attacks are considered. A hex it cannot reach this turn is considered only when it cannot attack
-this turn anyway, and only when finishing the walk next turn would leave it as many attacks then
-as if it had simply walked up to the target now. To such a hex it walks round the target at a
-distance, not past it, so that it does not come to a stop beside the target on the wrong side.
-
-This is the rule the "never give up an attack" promise limits most. Two extra steps round the
-target usually cost an attack, so in practice attackers shift round by the hex or two their spare
-action points pay for; they rarely get right behind the target.
+It considers the hexes it can reach this turn or next. Surrounding is worth one attack to it, but
+not its only one: if the nearest hex would let it attack twice this turn, hexes that leave it one
+attack are considered too; if the nearest hex allows a single attack, only hexes that still allow
+it are. A hex it cannot reach this turn is considered only when it cannot attack this turn anyway,
+and only when finishing the walk next turn would leave it as many attacks then as if it had simply
+walked up to the target now. To such a hex it walks round the target at a distance, not past it,
+so that it does not come to a stop beside the target on the wrong side.
 
 The first attacker to arrive goes to the nearest hex as before. Critters two hexes wide, and
 critters whose AI is set to stay in place or stay close, do not flank.
@@ -105,7 +102,8 @@ for each place it shoots from, not before every shot.
 
 ### What does not change
 
-None of this makes a critter give up an attack it could have made this turn. Running away, drug
+Apart from the one attack a hand-to-hand attacker may trade for a place round its target, none of
+this makes a critter give up an attack it could have made this turn. Running away, drug
 use, weapon choice, target choice and everything else sfall-E's AI decides are untouched.
 
 ## companion_tactics: the player's party

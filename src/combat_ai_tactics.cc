@@ -380,17 +380,18 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
         return false;
     }
 
+    // Team-mates beside the target, by hex: one that has not acted yet is
+    // not among the combatants.
     std::vector<int> friendRotations;
-    Object** combatants;
-    int count = combatGetCombatants(&combatants);
-    for (int index = 0; index < count; index++) {
-        Object* critter = combatants[index];
-        if (critter != attacker
+    for (int rotation = 0; rotation < ROTATION_COUNT; rotation++) {
+        int tile = tileGetTileInDirection(defender->tile, static_cast<Rotation>(rotation), 1);
+        Object* critter = _obj_blocking_at(nullptr, tile, defender->elevation);
+        if (critter != nullptr
+            && critter != attacker
+            && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER
             && critter->data.critter.combat.team == attacker->data.critter.combat.team
-            && tacticsIsActive(critter)
-            && critter->elevation == defender->elevation
-            && tileDistanceBetween(critter->tile, defender->tile) == 1) {
-            friendRotations.push_back(tileGetRotationTo(defender->tile, critter->tile));
+            && tacticsIsActive(critter)) {
+            friendRotations.push_back(rotation);
         }
     }
 
@@ -457,10 +458,12 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
         return left >= 0 ? left / cost : 0;
     };
     int attacks = nearest != -1 ? attacksFrom(nearest) : 0;
+    // Surrounding is worth one attack, but not the only one.
+    int attacksNeeded = attacks > 1 ? attacks - 1 : attacks;
 
     const Flank* best = nullptr;
     for (const Flank& flank : flanks) {
-        if (attacksFrom(flank.pathLength) < attacks) {
+        if (attacksFrom(flank.pathLength) < attacksNeeded) {
             continue;
         }
 
