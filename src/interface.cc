@@ -2361,6 +2361,21 @@ static void interfaceRenderCounterAnimationStep(unsigned char* src, unsigned cha
 // 0x460BA0 intface_rotate_numbers
 static void interfaceRenderCounter(int x, int y, int previousValue, int value, int offset, int delay)
 {
+    // SFALL: SpeedInterfaceCounterAnims. 1 - the counter rolls one step, from
+    // the value next to the new one (from zero when the new one is negative
+    // and lower); 2 - no roll (0x460BA1, 0x460BB6).
+    int counterAnims = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", &counterAnims, 0);
+    if (counterAnims == 1) {
+        if (previousValue < value) {
+            previousValue = value - 1;
+        } else if (previousValue > value) {
+            previousValue = value >= 0 ? value + 1 : 0;
+        }
+    } else if (counterAnims == 2) {
+        delay = 0;
+    }
+
     if (value > 999) {
         value = 999;
     } else if (value < -999) {
