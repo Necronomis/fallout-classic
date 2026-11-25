@@ -1883,7 +1883,14 @@ static void opAttackComplex(Program* program)
 
     program->flags |= PROGRAM_FLAG_CHILD_CALL;
 
-    Object* self = scriptGetSelf(program);
+    // SFALL: set_self names the attacker, as sfall's override of
+    // scr_find_obj_from_program (0x4A39AC) does for this opcode too. A global
+    // script makes a critter attack this way (EcCo's drugged NPCs).
+    Object* self = nullptr;
+    if (!scriptContextConsumeOverrideSelf(program, &self)) {
+        self = scriptGetSelf(program);
+    }
+
     if (self == nullptr) {
         program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
         return;
