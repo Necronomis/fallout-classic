@@ -40,6 +40,8 @@ namespace fallout {
 
 #define DISPLAY_MONITOR_BEEP_DELAY (500U)
 
+static void displayMonitorAnnounceMessage(const char* str);
+static void displayMonitorAddLines(const char* str, bool withKnob);
 static void display_clear();
 static void displayMonitorRefresh();
 static void displayMonitorScrollUpOnMouseDown(int btn, int keyCode);
@@ -235,18 +237,36 @@ void displayMonitorAddMessage(const char* str)
         return;
     }
 
+    displayMonitorAnnounceMessage(str);
+    displayMonitorAddLines(str, true);
+}
+
+// SFALL: a line break written out as "\n" in the text of an examined object
+// starts a new line of the same message.
+void displayMonitorAddMessageWithLineBreaks(const char* str)
+{
+    if (!gDisplayMonitorInitialized || str == nullptr) {
+        return;
+    }
+
+    displayMonitorAnnounceMessage(str);
+
+    std::string message(str);
+    size_t start = 0;
+    while (true) {
+        size_t end = message.find("\\n", start);
+        displayMonitorAddLines(message.substr(start, end == std::string::npos ? end : end - start).c_str(), start == 0);
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 2;
+    }
+}
+
+static void displayMonitorAnnounceMessage(const char* str)
+{
     // SFALL
     consoleFileAddMessage(str);
-
-    int oldFont = fontGetCurrent();
-    fontSetCurrent(DISPLAY_MONITOR_FONT);
-
-    char knob = '\x95';
-
-    char knobString[2];
-    knobString[0] = knob;
-    knobString[1] = '\0';
-    int knobWidth = fontGetStringWidth(knobString);
 
     if (!isInCombat()) {
         unsigned int now = _get_bk_time();
@@ -255,6 +275,21 @@ void displayMonitorAddMessage(const char* str)
             soundPlayFile("monitor");
         }
     }
+}
+
+// Wraps |str| into lines of the monitor, the first one led by the knob when
+// |withKnob| is set.
+static void displayMonitorAddLines(const char* str, bool withKnob)
+{
+    int oldFont = fontGetCurrent();
+    fontSetCurrent(DISPLAY_MONITOR_FONT);
+
+    char knob = withKnob ? '\x95' : '\0';
+
+    char knobString[2];
+    knobString[0] = knob;
+    knobString[1] = '\0';
+    int knobWidth = fontGetStringWidth(knobString);
 
     std::string mutableMessage(str);
     char* mutableStr = mutableMessage.data();
