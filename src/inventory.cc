@@ -1639,6 +1639,14 @@ FrmId inventoryComputeCritterFrmId(Object* critter, const ProtoId& baseProtoId, 
         }
     }
 
+    // SFALL: hero appearance. The player's art, whatever the armor.
+    if (critter == gDude && critter->pid == ProtoId(CritterProtoTypeId::Dude).pid()) {
+        int heroBase = artGetHeroCritterBase();
+        if (static_cast<int>(inventoryFrameId) < heroBase) {
+            inventoryFrameId = static_cast<CritterFrameId>(static_cast<int>(inventoryFrameId) + heroBase);
+        }
+    }
+
     return CritterFrmId(inventoryFrameId, anim, animationCode, rotation);
 }
 

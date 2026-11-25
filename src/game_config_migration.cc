@@ -319,6 +319,7 @@ namespace {
         // [characters]
         { kSfallMisc, "PremadePaths", CONTENT_CONFIG_CHARACTERS_SECTION, "premade_paths" },
         { kSfallMisc, "PremadeFIDs", CONTENT_CONFIG_CHARACTERS_SECTION, "premade_fids" },
+        { kSfallMisc, "EnableHeroAppearanceMod", CONTENT_CONFIG_CHARACTERS_SECTION, "hero_appearance", "0" },
         // [text]
         { kSfallMisc, "ExtraGameMsgFileList", CONTENT_CONFIG_TEXT_SECTION, "extra_msg_file_list" },
         // [stats]

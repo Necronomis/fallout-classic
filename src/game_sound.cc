@@ -1467,7 +1467,9 @@ char* sfxBuildCharName(Object* a1, AnimationType anim, CharacterSoundEffect soun
     char weaponCode;
     char animationCode;
 
-    const FrmId frmId = FrmId(a1);
+    // SFALL: hero appearance. The player's sounds keep the names of the
+    // regular critter art (0x4510EB).
+    const FrmId frmId = FrmId(artPlainFid(a1->fid));
     if (artCopyFileName(frmId, artName) == -1) {
         return nullptr;
     }

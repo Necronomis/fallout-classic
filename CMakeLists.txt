@@ -302,6 +302,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_ext.h"
     "src/sfall_filesystem.cc"
     "src/sfall_filesystem.h"
+    "src/sfall_hero_appearance.cc"
+    "src/sfall_hero_appearance.h"
     "src/sfall_global_vars.cc"
     "src/sfall_global_vars.h"
     "src/sfall_global_scripts.cc"

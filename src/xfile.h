@@ -66,6 +66,12 @@ long xfileGetSize(XFile* stream);
 bool xbaseReopenAll(char* paths);
 bool xbaseOpen(const char* path);
 
+// SFALL: hero appearance. Adds a directory or .DAT file to the end of the
+// bases that files opened for reading are looked up in first; none of them
+// is part of the regular list.
+bool xbaseOverlayOpen(const char* path);
+void xbaseOverlayClose();
+
 // Returns true if path is currently mounted as a directory-based VFS xbase
 // (comparison ignores case and a trailing path separator).
 bool xbaseIsValidDirectory(const char* path);

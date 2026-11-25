@@ -366,6 +366,10 @@ int gInterfaceBarWidth = 800; // will fall back to 640 if screen width is too na
 bool gInterfaceBarIsCustom = false;
 static Art* gCustomInterfaceBarBackground = nullptr;
 
+// SFALL: ActionPointsBar. The interface bar art is the game's own with room
+// for 16 action points (IFACE_E.frm, HR_IFACE_<width>E.frm).
+static bool gInterfaceBarHasExtendedApArt = false;
+
 static int gInterfaceSidePanelsLeadingWindow = -1;
 static int gInterfaceSidePanelsTrailingWindow = -1;
 
@@ -2997,16 +3001,41 @@ bool indicatorBarHide()
     return oldIsVisible;
 }
 
+// SFALL: ActionPointsBar. Loads interface bar art made for 16 action points,
+// if the game has it in the given width.
+static Art* customInterfaceBarLoadExtendedApArt(const char* path, int width)
+{
+    if (!settings.ui.extend_ap_bar) {
+        return nullptr;
+    }
+
+    Art* art = artLoad(path);
+    if (art != nullptr && (artGetWidth(art) != width || artGetHeight(art) < INTERFACE_BAR_HEIGHT - 1)) {
+        internal_free(art);
+        art = nullptr;
+    }
+
+    return art;
+}
+
 static void customInterfaceBarInit()
 {
+    gInterfaceBarHasExtendedApArt = false;
     gInterfaceBarWidth = settings.ui.iface_bar_width;
     gInterfaceBarContentOffset = gInterfaceBarWidth - 640;
     if (gInterfaceBarContentOffset > 0) {
         if (screenGetWidth() > 640 && gInterfaceBarWidth <= screenGetWidth()) {
             char path[COMPAT_MAX_PATH];
-            snprintf(path, sizeof(path), "art\\intrface\\HR_IFACE_%d.FRM", gInterfaceBarWidth);
+            snprintf(path, sizeof(path), "art\\intrface\\HR_IFACE_%dE.FRM", gInterfaceBarWidth);
 
-            gCustomInterfaceBarBackground = artLoad(path);
+            gCustomInterfaceBarBackground = customInterfaceBarLoadExtendedApArt(path, gInterfaceBarWidth);
+            if (gCustomInterfaceBarBackground != nullptr) {
+                gInterfaceBarHasExtendedApArt = true;
+            } else {
+                snprintf(path, sizeof(path), "art\\intrface\\HR_IFACE_%d.FRM", gInterfaceBarWidth);
+
+                gCustomInterfaceBarBackground = artLoad(path);
+            }
         } else {
             debugPrint("\nINTRFACE: Custom interface bar width (%d) is greater than screen width (%d). Using default interface bar.\n", gInterfaceBarWidth, screenGetWidth());
         }
@@ -3017,7 +3046,10 @@ static void customInterfaceBarInit()
     } else {
         gInterfaceBarContentOffset = 0;
         gInterfaceBarWidth = 640;
-        gInterfaceBarIsCustom = false;
+
+        gCustomInterfaceBarBackground = customInterfaceBarLoadExtendedApArt("art\\intrface\\IFACE_E.FRM", gInterfaceBarWidth);
+        gInterfaceBarHasExtendedApArt = gCustomInterfaceBarBackground != nullptr;
+        gInterfaceBarIsCustom = gCustomInterfaceBarBackground != nullptr;
     }
 }
 
@@ -3054,7 +3086,8 @@ static void extendedApBarInitToWindow()
     Buffer2D ifaceBarBuf = interfaceWindowBuf2D();
 
     // Blit extended AP bar art into static window buffer, overwriting pixels from the interface bar FRM.
-    if (settings.ui.extend_ap_bar) {
+    // The game's own art for 16 action points needs none of it.
+    if (settings.ui.extend_ap_bar && !gInterfaceBarHasExtendedApArt) {
         if (ArtPtr apBarArt { artLoad("art\\intrface\\iface_apbar_e.frm") }) {
             if (auto apBarFrmBuf = artGetFrameBuffer(apBarArt.get(), 0, ROTATION_NE)) {
                 int apBarBgXOffset = apBarXOffset - 23;

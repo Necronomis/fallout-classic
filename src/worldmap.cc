@@ -71,37 +71,49 @@ namespace fallout {
 #define SUBTILE_GRID_WIDTH (7)
 #define SUBTILE_GRID_HEIGHT (6)
 
-#define WM_WINDOW_DIAL_X (532)
+// SFALL: ExpandWorldMap. The world map window grows by this much; the map
+// view grows with it, the panel on the right moves along and the town list
+// gets longer.
+#define WM_EXPANDED_WINDOW_WIDTH (890)
+#define WM_EXPANDED_WINDOW_HEIGHT (720)
+static int wmExpandX = 0;
+static int wmExpandY = 0;
+static int wmExpandMode = 0;
+
+#define WM_WINDOW_DIAL_X (532 + wmExpandX)
 #define WM_WINDOW_DIAL_Y (48)
 
-#define WM_TOWN_LIST_X (501)
+#define WM_TOWN_LIST_X (501 + wmExpandX)
 #define WM_TOWN_LIST_Y (135)
 #define WM_TOWN_LIST_WIDTH (119)
-#define WM_TOWN_LIST_HEIGHT (178)
+// 399 when expanded: the last of 15 slots is drawn whole, and there is no
+// edging over the list.
+#define WM_TOWN_LIST_HEIGHT (wmExpandMode != 0 ? 178 + wmExpandY - 19 : 178)
 
-#define WM_TOWN_LIST_SCROLL_UP_X (480)
+#define WM_TOWN_LIST_SCROLL_UP_X (480 + wmExpandX)
 #define WM_TOWN_LIST_SCROLL_UP_Y (137)
 
 #define WM_TOWN_LIST_SCROLL_DOWN_X (WM_TOWN_LIST_SCROLL_UP_X)
 #define WM_TOWN_LIST_SCROLL_DOWN_Y (152)
 
-#define WM_WINDOW_GLOBE_OVERLAY_X (495)
-#define WM_WINDOW_GLOBE_OVERLAY_Y (330)
+#define WM_WINDOW_GLOBE_OVERLAY_X (495 + wmExpandX)
+#define WM_WINDOW_GLOBE_OVERLAY_Y (330 + wmExpandY)
 
-#define WM_WINDOW_CAR_X (514)
-#define WM_WINDOW_CAR_Y (336)
+#define WM_WINDOW_CAR_X (514 + wmExpandX)
+#define WM_WINDOW_CAR_Y (336 + wmExpandY)
 
-#define WM_WINDOW_CAR_OVERLAY_X (499)
-#define WM_WINDOW_CAR_OVERLAY_Y (330)
+#define WM_WINDOW_CAR_OVERLAY_X (499 + wmExpandX)
+#define WM_WINDOW_CAR_OVERLAY_Y (330 + wmExpandY)
 
-#define WM_WINDOW_CAR_FUEL_BAR_X (500)
-#define WM_WINDOW_CAR_FUEL_BAR_Y (339)
+#define WM_WINDOW_CAR_FUEL_BAR_X (500 + wmExpandX)
+#define WM_WINDOW_CAR_FUEL_BAR_Y (339 + wmExpandY)
 #define WM_WINDOW_CAR_FUEL_BAR_HEIGHT (70)
 
-#define WM_TOWN_WORLD_SWITCH_X (519)
-#define WM_TOWN_WORLD_SWITCH_Y (439)
+#define WM_TOWN_WORLD_SWITCH_X (519 + wmExpandX)
+#define WM_TOWN_WORLD_SWITCH_Y (439 + wmExpandY)
 
-#define WM_TOWN_LIST_VISIBLE_SLOT_COUNT (7)
+#define WM_TOWN_LIST_MAX_VISIBLE_SLOT_COUNT (15)
+#define WM_TOWN_LIST_VISIBLE_SLOT_COUNT (wmExpandMode != 0 ? WM_TOWN_LIST_MAX_VISIBLE_SLOT_COUNT : 7)
 #define WM_TOWN_LIST_SLOT_HEIGHT (27)
 
 #define WM_TILE_WIDTH (350)
@@ -109,13 +121,13 @@ namespace fallout {
 
 #define WM_SUBTILE_SIZE (50)
 
-#define WM_WINDOW_WIDTH (640)
-#define WM_WINDOW_HEIGHT (480)
+#define WM_WINDOW_WIDTH (640 + wmExpandX)
+#define WM_WINDOW_HEIGHT (480 + wmExpandY)
 
 #define WM_VIEW_X (22)
 #define WM_VIEW_Y (21)
-#define WM_VIEW_WIDTH (450)
-#define WM_VIEW_HEIGHT (443)
+#define WM_VIEW_WIDTH (450 + wmExpandX)
+#define WM_VIEW_HEIGHT (443 + wmExpandY)
 
 enum EncounterSubInfoFlag : int {
     ENCOUNTER_SUBINFO_NONE = 0x00,
@@ -600,6 +612,7 @@ static void wmAreaGetMarkWorldPos(CityInfo* city, int* xPtr, int* yPtr);
 static int wmTileGrabArt(int tileIdx);
 static int wmInterfaceRefresh();
 static void wmInterfaceRefreshDate(bool shouldRefreshWindow);
+static void wmInterfaceExpandInit();
 static bool wmLockCarInterfaceArt(InterfaceFrameId artIndex, Art** artPtr, CacheEntry** handlePtr);
 static int wmMatchWorldPosToArea(int x, int y, City* areaIdxPtr);
 static int wmInterfaceDrawCircleOverlay(CityInfo* cityInfo, CitySizeDescription* citySizeInfo, unsigned char* buffer, int x, int y);
@@ -1019,7 +1032,7 @@ static int wmRndOriginalCenterTile;
 static Config* pConfigCfg;
 
 // 0x672FD8 wmTownMapSubButtonIds
-static int wmTownMapSubButtonIds[WM_TOWN_LIST_VISIBLE_SLOT_COUNT];
+static int wmTownMapSubButtonIds[WM_TOWN_LIST_MAX_VISIBLE_SLOT_COUNT];
 
 // 0x672FF4 wmEncBaseTypeList
 static Encounter* wmEncBaseTypeList;
@@ -1468,6 +1481,8 @@ int wmWorldMap_init()
     }
 
     wmGenDataClampWorldPosToBounds();
+
+    wmInterfaceExpandInit();
 
     wmGenData.viewportMaxX = WM_TILE_WIDTH * wmNumHorizontalTiles - WM_VIEW_WIDTH;
     wmGenData.viewportMaxY = WM_TILE_HEIGHT * (wmMaxTileNum / wmNumHorizontalTiles) - WM_VIEW_HEIGHT;
@@ -3749,7 +3764,7 @@ static int wmWorldMapFunc(int a1)
             wmInterfaceScrollTabsStart(-WM_TOWN_LIST_SLOT_HEIGHT);
         } else if (keyCode == KEY_CTRL_ARROW_DOWN) {
             wmInterfaceScrollTabsStart(WM_TOWN_LIST_SLOT_HEIGHT);
-        } else if (keyCode >= KEY_CTRL_F1 && keyCode <= KEY_CTRL_F7) {
+        } else if (keyCode >= KEY_CTRL_F1 && keyCode < KEY_CTRL_F1 + WM_TOWN_LIST_VISIBLE_SLOT_COUNT) {
             int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + (keyCode - KEY_CTRL_F1);
             if (quickDestinationIndex < wmLabelCount) {
                 City areaIdx = static_cast<City>(wmLabelList[quickDestinationIndex]);
@@ -4997,6 +5012,13 @@ static void wmInterfaceScrollTabsStart(int delta)
         tabsScrollMaxOffsetY = (worldmapSlots - 7) * WM_TOWN_LIST_SLOT_HEIGHT;
     }
 
+    // SFALL: ExpandWorldMap. The longer list scrolls over what is left of
+    // the slots, 17 of them unless WorldMapSlots says otherwise.
+    if (wmExpandMode != 0) {
+        int slots = worldmapSlots != 0 ? worldmapSlots : 17;
+        tabsScrollMaxOffsetY = std::max(0, (slots - WM_TOWN_LIST_VISIBLE_SLOT_COUNT) * WM_TOWN_LIST_SLOT_HEIGHT);
+    }
+
     // SFALL: Fix world map cities list scrolling bug that might leave buttons
     // in the disabled state.
     if (delta >= 0) {
@@ -5055,6 +5077,32 @@ static void wmInterfaceScrollTabsUpdate()
     }
 }
 
+// SFALL: ExpandWorldMap (0x4C2324 on, WorldmapViewportPatch). Needs the
+// 890x720 worldmap.frm and a screen it fits on.
+static void wmInterfaceExpandInit()
+{
+    wmExpandMode = 0;
+    wmExpandX = 0;
+    wmExpandY = 0;
+
+    if (settings.ui.expand_world_map == 0
+        || screenGetWidth() < WM_EXPANDED_WINDOW_WIDTH
+        || screenGetHeight() < WM_EXPANDED_WINDOW_HEIGHT) {
+        return;
+    }
+
+    FrmImage backgroundFrmImage;
+    if (!backgroundFrmImage.lock(InterfaceFrameId::WorldMapExpandedDialogBox)
+        || backgroundFrmImage.getWidth() != WM_EXPANDED_WINDOW_WIDTH
+        || backgroundFrmImage.getHeight() != WM_EXPANDED_WINDOW_HEIGHT) {
+        return;
+    }
+
+    wmExpandMode = settings.ui.expand_world_map;
+    wmExpandX = WM_EXPANDED_WINDOW_WIDTH - 640;
+    wmExpandY = WM_EXPANDED_WINDOW_HEIGHT - 480;
+}
+
 // 0x4C2324 wmInterfaceInit
 static int wmInterfaceInit()
 {
@@ -5100,7 +5148,7 @@ static int wmInterfaceInit()
         return -1;
     }
 
-    if (!_backgroundFrmImage.lock(InterfaceFrameId::WorldMapDialogBox)) {
+    if (!_backgroundFrmImage.lock(wmExpandMode != 0 ? InterfaceFrameId::WorldMapExpandedDialogBox : InterfaceFrameId::WorldMapDialogBox)) {
         return -1;
     }
 
@@ -5213,7 +5261,7 @@ static int wmInterfaceInit()
 
     for (int index = 0; index < WM_TOWN_LIST_VISIBLE_SLOT_COUNT; index++) {
         wmTownMapSubButtonIds[index] = buttonCreate(wmBkWin,
-            508,
+            508 + wmExpandX,
             138 + WM_TOWN_LIST_SLOT_HEIGHT * index,
             wmGenData.redButtonNormalFrmImage.getWidth(),
             wmGenData.redButtonNormalFrmImage.getHeight(),
@@ -5969,7 +6017,7 @@ static void wmInterfaceRefreshDate(bool shouldRefreshWindow)
     int numbersFrmHeight = wmGenData.numbersFrmImage.getHeight();
     unsigned char* numbersFrmData = wmGenData.numbersFrmImage.getData();
 
-    dest += WM_WINDOW_WIDTH * 12 + 487;
+    dest += WM_WINDOW_WIDTH * 12 + 487 + wmExpandX;
     blitBufferToBuffer(numbersFrmData + 9 * (day / 10), 9, numbersFrmHeight, numbersFrmWidth, dest, WM_WINDOW_WIDTH);
     blitBufferToBuffer(numbersFrmData + 9 * (day % 10), 9, numbersFrmHeight, numbersFrmWidth, dest + 9, WM_WINDOW_WIDTH);
 
@@ -5994,10 +6042,10 @@ static void wmInterfaceRefreshDate(bool shouldRefreshWindow)
 
     if (shouldRefreshWindow) {
         Rect rect;
-        rect.left = 487;
+        rect.left = 487 + wmExpandX;
         rect.top = 12;
         rect.bottom = numbersFrmHeight + 12;
-        rect.right = 630;
+        rect.right = 630 + wmExpandX;
         windowRefreshRect(wmBkWin, &rect);
     }
 }
@@ -6716,7 +6764,7 @@ static int wmTownMapFunc(Map* mapIdxPtr)
                 break;
             }
 
-            if (keyCode >= KEY_CTRL_F1 && keyCode <= KEY_CTRL_F7) {
+            if (keyCode >= KEY_CTRL_F1 && keyCode < KEY_CTRL_F1 + WM_TOWN_LIST_VISIBLE_SLOT_COUNT) {
                 int quickDestinationIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + keyCode - KEY_CTRL_F1;
                 if (quickDestinationIndex < wmLabelCount) {
                     City areaIdx = static_cast<City>(wmLabelList[quickDestinationIndex]);
@@ -6794,9 +6842,17 @@ static int wmTownMapInit()
             continue;
         }
 
+        // SFALL: ExpandWorldMap=1. Entrances follow the stretched town map.
+        int entranceX = entrance->x;
+        int entranceY = entrance->y;
+        if (wmExpandMode == 1) {
+            entranceX += entranceX / 2;
+            entranceY += entranceY / 2;
+        }
+
         wmTownMapButtonId[index] = buttonCreate(wmBkWin,
-            entrance->x,
-            entrance->y,
+            entranceX,
+            entranceY,
             wmGenData.hotspotNormalFrmImage.getWidth(),
             wmGenData.hotspotNormalFrmImage.getHeight(),
             -1,
@@ -6825,12 +6881,25 @@ static int wmTownMapInit()
 // 0x4C4BD0 wmTownMapRefresh
 static int wmTownMapRefresh()
 {
-    blitBufferToBuffer(_townFrmImage.getData(),
-        std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH),
-        std::min(_townFrmImage.getHeight(), WM_VIEW_HEIGHT),
-        _townFrmImage.getWidth(),
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
-        WM_WINDOW_WIDTH);
+    // SFALL: ExpandWorldMap. A town map smaller than the view is stretched
+    // over it (0x4C4BFF).
+    if (wmExpandMode != 0 && (_townFrmImage.getWidth() < 700 || _townFrmImage.getHeight() < 682)) {
+        blitBufferToBufferStretch(_townFrmImage.getData(),
+            _townFrmImage.getWidth(),
+            _townFrmImage.getHeight(),
+            _townFrmImage.getWidth(),
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            702,
+            684,
+            WM_WINDOW_WIDTH);
+    } else {
+        blitBufferToBuffer(_townFrmImage.getData(),
+            std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH),
+            std::min(_townFrmImage.getHeight(), WM_VIEW_HEIGHT),
+            _townFrmImage.getWidth(),
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            WM_WINDOW_WIDTH);
+    }
 
     wmRefreshInterfaceOverlay(false);
 
@@ -6852,11 +6921,21 @@ static int wmTownMapRefresh()
             if (messageListItem.text != nullptr) {
                 int width = fontGetStringWidth(messageListItem.text);
                 // CE: Slightly increase whitespace between marker and entrance name.
+                int textX = wmGenData.hotspotNormalFrmImage.getWidth() / 2 + entrance->x - width / 2;
+                int textY = wmGenData.hotspotNormalFrmImage.getHeight() + entrance->y + 4;
+
+                // SFALL: ExpandWorldMap=1. The name follows its entrance
+                // (0x4C4CD5).
+                if (wmExpandMode == 1) {
+                    textX += textX / 2 + (width / 4 != 0 ? width / 4 - 5 : 0);
+                    textY += textY / 2 != 0 ? textY / 2 - 5 : 0;
+                }
+
                 windowDrawText(wmBkWin,
                     messageListItem.text,
                     width,
-                    wmGenData.hotspotNormalFrmImage.getWidth() / 2 + entrance->x - width / 2,
-                    wmGenData.hotspotNormalFrmImage.getHeight() + entrance->y + 4,
+                    textX,
+                    textY,
                     COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_SHADOWED);
             }
         }
@@ -7196,7 +7275,7 @@ static void wmInterfaceRefreshCarFuel()
 
     for (int index = WM_WINDOW_CAR_FUEL_BAR_HEIGHT; index > ratio; index--) {
         *dest = 14;
-        dest += 640;
+        dest += WM_WINDOW_WIDTH;
     }
 
     while (ratio > 0) {
@@ -7235,7 +7314,7 @@ static int wmRefreshTabs()
         WM_WINDOW_WIDTH);
 
     int tabsOffsetWithinSlot = wmGenData.tabsOffsetY % WM_TOWN_LIST_SLOT_HEIGHT;
-    firstTabBottomDest = wmBkWinBuf + WM_WINDOW_WIDTH * 138 + 530;
+    firstTabBottomDest = wmBkWinBuf + WM_WINDOW_WIDTH * 138 + 530 + wmExpandX;
     firstTabDest = firstTabBottomDest - WM_WINDOW_WIDTH * tabsOffsetWithinSlot;
     firstVisibleLabelIndex = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT;
 
@@ -7301,7 +7380,7 @@ static int wmRefreshTabs()
 
             blitBufferToBuffer(labelFrm.getData(),
                 labelFrm.getWidth(),
-                labelFrm.getHeight() - 5,
+                labelFrm.getHeight() - (wmExpandMode != 0 ? 0 : 5),
                 labelFrm.getWidth(),
                 nextTabDest,
                 WM_WINDOW_WIDTH);
@@ -7310,12 +7389,14 @@ static int wmRefreshTabs()
         }
     }
 
-    blitBufferToBufferTrans(wmGenData.tabsBorderFrmImage.getData(),
-        WM_TOWN_LIST_WIDTH,
-        WM_TOWN_LIST_HEIGHT,
-        WM_TOWN_LIST_WIDTH,
-        wmBkWinBuf + WM_WINDOW_WIDTH * WM_TOWN_LIST_Y + WM_TOWN_LIST_X,
-        WM_WINDOW_WIDTH);
+    if (wmExpandMode == 0) {
+        blitBufferToBufferTrans(wmGenData.tabsBorderFrmImage.getData(),
+            WM_TOWN_LIST_WIDTH,
+            WM_TOWN_LIST_HEIGHT,
+            WM_TOWN_LIST_WIDTH,
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_TOWN_LIST_Y + WM_TOWN_LIST_X,
+            WM_WINDOW_WIDTH);
+    }
 
     return 0;
 }

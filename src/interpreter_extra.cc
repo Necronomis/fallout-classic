@@ -41,6 +41,7 @@
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_config.h"
+#include "sfall_hero_appearance.h"
 #include "sfall_opcodes.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
@@ -4789,6 +4790,11 @@ static void opGetObjectFid(Program* program)
     int fid = 0;
     if (object != nullptr) {
         fid = object->fid;
+        // SFALL: hero appearance. Scripts get the fid the player would have
+        // without it (0x45C5C3).
+        if (object->pid == ProtoId(CritterProtoTypeId::Dude).pid() && heroAppearanceHidesFid()) {
+            fid = artPlainFid(fid);
+        }
     } else {
         scriptPredefinedError(program, "obj_art_fid", SCRIPT_ERROR_OBJECT_IS_NULL);
     }

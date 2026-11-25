@@ -10,6 +10,7 @@
 #include "reaction.h"
 #include "script_sound.h"
 #include "sfall_filesystem.h"
+#include "sfall_hero_appearance.h"
 #include "sfall_object_name.h"
 #include "sfall_script_hooks.h"
 #include "stat.h"
@@ -79,6 +80,7 @@ void sfallOnAfterGameStarted()
 
 void sfallOnAfterNewGame()
 {
+    heroAppearanceOnNewGame();
     return;
 }
 

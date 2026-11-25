@@ -1607,15 +1607,23 @@ int objectSetFrmId(Object* obj, const FrmId& frmId, Rect* dirtyRect)
         assert(frmId.hasFid() && "objectSetFrmId(Object* obj, const FrmId& frmId, Rect* dirtyRect) called with path based FrmId which is not supported!");
     }
 
+    // SFALL: hero appearance. Whatever the player is changed to is drawn
+    // from the player's own art (sfall does this where the engine works out
+    // the player's fid: 0x49F9DA, adjust_fid, art_change_fid_num).
+    int fid = frmId.fid();
+    if (obj == gDude && obj->pid == ProtoId(CritterProtoTypeId::Dude).pid()) {
+        fid = artHeroFid(fid);
+    }
+
     if (dirtyRect != nullptr) {
         objectGetRect(obj, dirtyRect);
 
-        obj->fid = frmId.fid();
+        obj->fid = fid;
 
         objectGetRect(obj, &new_rect);
         rectUnion(dirtyRect, &new_rect, dirtyRect);
     } else {
-        obj->fid = frmId.fid();
+        obj->fid = fid;
     }
 
     return 0;
@@ -3728,11 +3736,17 @@ int _obj_save_dude(File* stream)
 {
     int field_78 = gDude->sid;
 
+    // SFALL: hero appearance. The fid is saved as one of the regular critter
+    // list (0x519400).
+    int fid = gDude->fid;
+    gDude->fid = artPlainFid(fid);
+
     gDude->flags &= ~OBJECT_NO_SAVE;
     gDude->sid = -1;
 
     int rc = _obj_save_obj(stream, gDude);
 
+    gDude->fid = fid;
     gDude->sid = field_78;
     gDude->flags |= OBJECT_NO_SAVE;
 

@@ -30,6 +30,7 @@
 #include "random.h"
 #include "reaction.h"
 #include "scripts.h"
+#include "sfall_hero_appearance.h"
 #include "sfall_object_name.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
@@ -1070,6 +1071,8 @@ int gcdLoad(const char* path)
     proto->critter.data.experience = 0;
     proto->critter.data.killType = KILL_TYPE_MAN;
 
+    heroAppearanceReadGcd(stream);
+
     fileClose(stream);
     return 0;
 }
@@ -1136,6 +1139,8 @@ int gcdSave(const char* path)
         fileClose(stream);
         return -1;
     }
+
+    heroAppearanceWriteGcd(stream);
 
     fileClose(stream);
     return 0;

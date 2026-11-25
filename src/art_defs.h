@@ -420,6 +420,7 @@ enum class InterfaceFrameId : int {
     PipBoySleepAlarmOut = 132, // alarmout.frm - pip boy sleep alarm - out
     PipBoyLogo = 133, // pipx.frm - pipboy 2000 logo
     HexMouseCursorOutline = 134, // msef002.frm - hex mouse cursor outline (unused by the original game; Ctrl move landing marker)
+    WorldMapExpandedDialogBox = 135, // worldmap.frm - unused by the original game; sfall's expanded world map
     WorldMapDialogBox = 136, // wmapbox.frm - World map dialog box
     WorldMapLocationMarker = 138, // wmaploc.frm - World map location marker
     WorldMapMoveTargetMarker1 = 139, // wmaptarg.frm - World map move target maker #1

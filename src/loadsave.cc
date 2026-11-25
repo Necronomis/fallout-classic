@@ -53,6 +53,7 @@
 #include "sfall_ext.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
+#include "sfall_hero_appearance.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -2109,6 +2110,7 @@ static int lsgLoadGameInSlot(int slot)
 
     snprintf(_str, sizeof(_str), "%s\\", "MAPS");
     MapDirErase(_str, "BAK");
+    heroAppearanceApply();
     _proto_dude_update_gender();
 
     // Game Loaded.
