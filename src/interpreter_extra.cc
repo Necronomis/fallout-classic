@@ -45,6 +45,7 @@
 #include "sfall_opcodes.h"
 #include "sfall_script_hooks.h"
 #include "skill.h"
+#include "speech_compose.h"
 #include "stat.h"
 #include "svga.h"
 #include "text_object.h"
@@ -3142,6 +3143,8 @@ static void opGetMessageString(Program* program)
         if (string == nullptr) {
             debugPrint("\nError: No message file EXISTS!: index %d, line %d", messageListIndex, messageIndex);
             string = errStr;
+        } else if (gameDialogWindowActive()) {
+            speechComposeNotePiece(messageListIndex, messageIndex, string);
         }
     } else {
         string = errStr;

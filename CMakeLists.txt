@@ -247,6 +247,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/sound_effects_list.h"
     "src/sound.cc"
     "src/sound.h"
+    "src/speech_compose.cc"
+    "src/speech_compose.h"
     "src/stat_defs.h"
     "src/stat.cc"
     "src/stat.h"

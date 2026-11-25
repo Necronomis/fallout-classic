@@ -43,6 +43,7 @@
 #include "scripts.h"
 #include "settings.h"
 #include "skill.h"
+#include "speech_compose.h"
 #include "stat.h"
 #include "svga.h"
 #include "text_font.h"
@@ -1302,6 +1303,7 @@ int gameDialogAddTextOptionWithProc(int messageListId, const char* text, int pro
 int gameDialogSetMessageReply(Program* program, int messageListId, int messageId)
 {
     gameDialogAddReviewMessage(messageListId, messageId);
+    speechComposeReset();
 
     dialogReplyProgram = program;
     dialogReplyMessageListId = messageListId;
@@ -1321,6 +1323,7 @@ int gameDialogSetTextReply(Program* program, int messageListId, const char* text
     }
 
     gameDialogAddReviewText(text);
+    speechComposeTakeReplyPieces();
 
     dialogReplyProgram = program;
     dialogReplyTextOffset = 0;
@@ -2021,6 +2024,7 @@ int _gdProcessExit()
     // CE: Don't let a held-back reply speech leak into the next conversation if
     // the barter screen was never actually shown.
     gameDialogDeferReplySpeech = false;
+    speechComposeReset();
 
     // CE: Move red buttons exit to `_gdialogExitFromScript`.
 
@@ -2477,6 +2481,15 @@ void _gdProcessUpdate()
 
         strncpy(dialogReplyText, s, sizeof(dialogReplyText) - 1);
         *(dialogReplyText + sizeof(dialogReplyText) - 1) = '\0';
+    } else if (dialogReplyMessageListId == -4) {
+        // CE: A reply the script assembled from message pieces and values has
+        // no recording of its own; the head's COMPOSE.INI may join one.
+        char headName[16];
+        if (speechIsEnabled() && gGameDialogHeadFrmId.valid() && artCopyFileName(gGameDialogHeadFrmId, headName) == 0) {
+            if (speechComposeSpeakReply(dialogReplyText, headName)) {
+                gameDialogLipSyncStarted = true;
+            }
+        }
     }
 
     gameDialogRenderReply();
