@@ -65,6 +65,7 @@ int criticalsGetValue(KillType killType, HitLocation hitLocation, CriticalEffect
 void criticalsSetValue(KillType killType, HitLocation hitLocation, CriticalEffect effect, CriticalHitDataMember dataMember, int value);
 void criticalsResetValue(KillType killType, HitLocation hitLocation, CriticalEffect effect, CriticalHitDataMember dataMember);
 bool criticalsNoTimeLimits();
+void burstModSetScriptedSettings(int centerMultiplier, int centerDivisor, int targetMultiplier, int targetDivisor);
 int unarmedGetDamage(HitMode hitMode, int* minDamagePtr, int* maxDamagePtr);
 int unarmedGetBonusCriticalChance(HitMode hitMode);
 int unarmedGetActionPointCost(HitMode hitMode);

@@ -9,6 +9,7 @@
 #include "debug.h"
 #include "platform_compat.h"
 #include "scripts.h"
+#include "sfall_script_hooks.h"
 
 namespace fallout {
 
@@ -83,10 +84,14 @@ int randomLoad(File* stream)
 // Rolls d% against [difficulty].
 //
 // 0x4A3000 roll_check
-Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr)
+Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr, RollCheckEvent event)
 {
     int delta = difficulty - randomBetween(1, 100);
     Roll result = randomTranslateRoll(delta, criticalSuccessModifier);
+
+    if (event != ROLL_CHECK_EVENT_NONE) {
+        result = scriptHooks_RollCheck(event, result, difficulty, criticalSuccessModifier, delta);
+    }
 
     if (howMuchPtr != nullptr) {
         *howMuchPtr = delta;

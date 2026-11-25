@@ -3,9 +3,12 @@
 #include <ctype.h>
 #include <string.h>
 
+#include <vector>
+
 #include "interpreter_lib.h"
 #include "memory_manager.h"
 #include "platform_compat.h"
+#include "sfall_global_scripts.h"
 
 namespace fallout {
 
@@ -14,6 +17,8 @@ typedef struct ExternalVariable {
     char* programName;
     ProgramValue value;
     char* stringValue;
+    // SFALL: exported by a global script, which outlives the map.
+    bool global;
 } ExternalVariable;
 
 typedef struct ExternalProcedure {
@@ -28,6 +33,7 @@ static ExternalProcedure* externalProcedureFind(const char* identifier);
 static ExternalProcedure* externalProcedureAdd(const char* identifier);
 static ExternalVariable* externalVariableFind(const char* identifier);
 static ExternalVariable* externalVariableAdd(const char* identifier);
+static void externalVariablesClearByOwner(bool global);
 static void _removeProgramReferences(Program* program);
 
 // 0x570C00 procHashTable
@@ -239,6 +245,7 @@ int externalVariableCreate(Program* program, const char* identifier)
 
         exportedVariable->programName = (char*)internal_malloc_safe(strlen(programName) + 1, __FILE__, __LINE__); // // "..\\int\\EXPORT.C", 243
         strcpy(exportedVariable->programName, programName);
+        exportedVariable->global = sfall_gl_scr_is_global_script(program);
     }
 
     exportedVariable->value.opcode = VALUE_TYPE_INT;
@@ -326,9 +333,21 @@ int externalProcedureCreate(Program* program, const char* identifier, int addres
 // 0x441824 exportClearAllVariables
 void _exportClearAllVariables()
 {
+    externalVariablesClearByOwner(false);
+}
+
+// SFALL: The game clears every exported variable when it leaves a map. Those
+// of global scripts stay until the global scripts themselves are removed.
+void externalVariablesClearGlobal()
+{
+    externalVariablesClearByOwner(true);
+}
+
+static void externalVariablesClearByOwner(bool global)
+{
     for (int index = 0; index < 1013; index++) {
         ExternalVariable* exportedVariable = &(gExternalVariables[index]);
-        if (exportedVariable->name[0] != '\0') {
+        if (exportedVariable->name[0] != '\0' && exportedVariable->global == global) {
             if ((exportedVariable->value.opcode & VALUE_TYPE_MASK) == VALUE_TYPE_STRING) {
                 if (exportedVariable->stringValue != nullptr) {
                     internal_free_safe(exportedVariable->stringValue, __FILE__, __LINE__); // "..\\int\\EXPORT.C", 387
@@ -342,7 +361,23 @@ void _exportClearAllVariables()
 
             exportedVariable->name[0] = '\0';
             exportedVariable->value.opcode = 0;
+            exportedVariable->global = false;
         }
+    }
+
+    // A variable is found by walking from its hash until an empty entry, so
+    // the ones that stay are put back in place of the ones that went.
+    std::vector<ExternalVariable> kept;
+    for (int index = 0; index < 1013; index++) {
+        ExternalVariable* exportedVariable = &(gExternalVariables[index]);
+        if (exportedVariable->name[0] != '\0') {
+            kept.push_back(*exportedVariable);
+            exportedVariable->name[0] = '\0';
+        }
+    }
+
+    for (const auto& exportedVariable : kept) {
+        *externalVariableAdd(exportedVariable.name) = exportedVariable;
     }
 }
 

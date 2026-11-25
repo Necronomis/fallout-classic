@@ -32,7 +32,20 @@ void randomReset();
 void randomExit();
 int randomSave(File* stream);
 int randomLoad(File* stream);
-Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr);
+// The kind of roll, as HOOK_ROLLCHECK reports it. Rolls of no listed kind do
+// not run the hook.
+enum RollCheckEvent {
+    ROLL_CHECK_EVENT_NONE = 0,
+    ROLL_CHECK_EVENT_ATTACK = 1,
+    ROLL_CHECK_EVENT_BURST_BULLET = 2,
+    ROLL_CHECK_EVENT_SKILL = 3,
+    ROLL_CHECK_EVENT_REPAIR = 4,
+    ROLL_CHECK_EVENT_DOCTOR = 5,
+    ROLL_CHECK_EVENT_STEAL = 6,
+    ROLL_CHECK_EVENT_STEAL_CATCH = 7,
+};
+
+Roll randomRoll(int difficulty, int criticalSuccessModifier, int* howMuchPtr, RollCheckEvent event = ROLL_CHECK_EVENT_NONE);
 int randomBetween(int min, int max);
 void randomSeedPrerandom(int seed);
 

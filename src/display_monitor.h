@@ -7,6 +7,7 @@ int displayMonitorInit();
 int displayMonitorReset();
 void displayMonitorExit();
 void displayMonitorAddMessage(const char* string);
+void displayMonitorAddMessageWithLineBreaks(const char* string);
 void displayMonitorDisable();
 void displayMonitorEnable();
 

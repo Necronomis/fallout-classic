@@ -8,6 +8,8 @@
 
 #include "animation.h"
 #include "db.h"
+#include "dialog.h"
+#include "export.h"
 #include "input.h"
 #include "platform_compat.h"
 #include "scripts.h"
@@ -223,6 +225,7 @@ void sfall_gl_scr_remove_all()
     }
 
     state->globalScripts.clear();
+    externalVariablesClearGlobal();
 }
 
 static bool sfall_gl_scr_can_execute_proc(Program* program, int proc)
@@ -470,6 +473,10 @@ void sfall_gl_scr_update(int burstSize)
 {
     int globalScriptBurstSize = std::max(burstSize, kGlobalScriptContinuationBurstSize);
     for (auto& scr : state->globalScripts) {
+        if (dialogIsWaitingProgram(scr.program)) {
+            continue;
+        }
+
         programInterpret(scr.program, globalScriptBurstSize);
         programProcessProcedureEvents(scr.program);
     }

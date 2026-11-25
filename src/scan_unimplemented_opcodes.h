@@ -54,6 +54,7 @@ bool is_implemented_hook(int hookId)
     case 25: // HOOK_INVENWIELD
     case 26: // HOOK_ADJUSTFID
     case 27: // HOOK_COMBATTURN
+    case 28: // HOOK_CARTRAVEL
     case 30: // HOOK_RESTTIMER
     case 31: // HOOK_GAMEMODECHANGE
     case 32: // HOOK_USEANIMOBJ
@@ -64,7 +65,10 @@ bool is_implemented_hook(int hookId)
     case 41: // HOOK_STDPROCEDURE_END
     case 43: // HOOK_ENCOUNTER
     case 45: // HOOK_ADJUSTRADS
+    case 46: // HOOK_ROLLCHECK
+    case 47: // HOOK_BESTWEAPON
     case 48: // HOOK_CANUSEWEAPON
+    case 61: // HOOK_BUILDSFXWEAPON
         return true;
     default:
         return false;

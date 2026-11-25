@@ -794,6 +794,7 @@ static void mf_hide_window(OpcodeContext& ctx);
 static void mf_interface_art_draw(OpcodeContext& ctx);
 static void mf_intface_redraw(OpcodeContext& ctx);
 static void mf_inventory_redraw(OpcodeContext& ctx);
+static void mf_item_make_explosive(OpcodeContext& ctx);
 static void mf_item_weight(OpcodeContext& ctx);
 static void mf_get_current_inven_size(OpcodeContext& ctx);
 static void mf_intface_hide(OpcodeContext& ctx);
@@ -831,6 +832,8 @@ static void mf_set_rest_mode(OpcodeContext& ctx);
 static void mf_set_rest_heal_time(OpcodeContext& ctx);
 static void mf_set_rest_option(OpcodeContext& ctx);
 static void mf_set_scr_name(OpcodeContext& ctx);
+static void mf_set_spray_settings(OpcodeContext& ctx);
+static void mf_set_worldmap_heal_time(OpcodeContext& ctx);
 static void mf_set_terrain_name(OpcodeContext& ctx);
 static void mf_set_town_title(OpcodeContext& ctx);
 static void mf_set_window_flag(OpcodeContext& ctx);
@@ -907,7 +910,7 @@ const MetaruleInfo kMetarules[] = {
     { "intface_show", mf_intface_show, 0, 0 },
     // {"intface_show",              mf_intface_show,              0, 0},
     { "inventory_redraw", mf_inventory_redraw, 0, 1, -1, { ARG_INT } },
-    // {"item_make_explosive",       mf_item_make_explosive,       3, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "item_make_explosive", mf_item_make_explosive, 3, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     { "item_weight", mf_item_weight, 1, 1, 0, { ARG_OBJECT } },
     // {"lock_is_jammed",            mf_lock_is_jammed,            1, 1,  0, {ARG_OBJECT}},
     { "loot_obj", mf_loot_obj, 0, 0 },
@@ -923,7 +926,7 @@ const MetaruleInfo kMetarules[] = {
     { "rest_option_msgs", mf_rest_option_msgs, 1, 1, -1, { ARG_INT } },
     { "reg_anim_animate_and_move", mf_reg_anim_animate_and_move, 4, 4, -1, { ARG_OBJECT, ARG_INT, ARG_INT, ARG_INT } },
     { "remove_timer_event", mf_remove_timer_event, 0, 1, -1, { ARG_INT } },
-    // {"set_spray_settings",        mf_set_spray_settings,        4, 4, -1, {ARG_INT, ARG_INT, ARG_INT, ARG_INT}},
+    { "set_spray_settings", mf_set_spray_settings, 4, 4, -1, { ARG_INT, ARG_INT, ARG_INT, ARG_INT } },
     // {"set_can_rest_on_map",       mf_set_rest_on_map,           3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
     { "set_car_intface_art", mf_set_car_intface_art, 1, 1, -1, { ARG_INT } },
     { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
@@ -943,7 +946,7 @@ const MetaruleInfo kMetarules[] = {
     { "set_party_member_cc_msg_ids", mf_set_party_member_cc_msg_ids, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
     // {"set_quest_failure_value",   mf_set_quest_failure_value,   2, 2, -1, {ARG_INT, ARG_INT}},
     { "set_rest_heal_time", mf_set_rest_heal_time, 1, 1, -1, { ARG_INT } },
-    // {"set_worldmap_heal_time",    mf_set_worldmap_heal_time,    1, 1, -1, {ARG_INT}},
+    { "set_worldmap_heal_time", mf_set_worldmap_heal_time, 1, 1, -1, { ARG_INT } },
     { "set_rest_mode", mf_set_rest_mode, 1, 1, -1, { ARG_INT } },
     { "set_rest_option", mf_set_rest_option, 2, 2, -1, { ARG_INT, ARG_INT } },
     { "set_scr_name", mf_set_scr_name, 0, 1, -1, { ARG_STRING } },
@@ -1209,6 +1212,35 @@ void mf_dialog_message(OpcodeContext& ctx)
         && !GameMode::isInGameMode(GameMode::kDialogReview)) {
         gameDialogRenderSupplementaryMessage(ctx.stringArg(0));
     }
+}
+
+static void mf_set_spray_settings(OpcodeContext& ctx)
+{
+    int centerMult = ctx.arg(0).asInt();
+    int centerDiv = ctx.arg(1).asInt();
+    int targetMult = ctx.arg(2).asInt();
+    int targetDiv = ctx.arg(3).asInt();
+
+    if (centerDiv < 1) {
+        centerDiv = 1;
+    }
+    if (centerMult < 1) {
+        centerMult = 1;
+    } else if (centerMult > centerDiv) {
+        centerMult = centerDiv;
+        ctx.printError("%s() - Warning: centerMult value is capped at centerDiv.", ctx.name());
+    }
+    if (targetDiv < 1) {
+        targetDiv = 1;
+    }
+    if (targetMult < 1) {
+        targetMult = 1;
+    } else if (targetMult > targetDiv) {
+        targetMult = targetDiv;
+        ctx.printError("%s() - Warning: targetMult value is capped at targetDiv.", ctx.name());
+    }
+
+    burstModSetScriptedSettings(centerMult, centerDiv, targetMult, targetDiv);
 }
 
 void mf_get_combat_free_move(OpcodeContext& ctx)
@@ -1720,6 +1752,26 @@ static void mf_get_current_inven_size(OpcodeContext& ctx)
     ctx.setReturn(totalSize);
 }
 
+static void mf_item_make_explosive(OpcodeContext& ctx)
+{
+    int pid = ctx.arg(0).asInt();
+    int activePid = ctx.arg(1).asInt();
+    int minDamage = ctx.arg(2).asInt();
+    int maxDamage = ctx.numArgs() == 4 ? ctx.arg(3).asInt() : minDamage;
+
+    if (minDamage > maxDamage) {
+        maxDamage = minDamage;
+        ctx.printError("%s() - Warning: value of max argument is less than the min argument.", ctx.name());
+    }
+
+    if (pid > 0 && activePid > 0) {
+        explosiveAdd(ProtoId(pid), ProtoId(activePid), minDamage, maxDamage);
+    } else {
+        ctx.printError("%s() - invalid PID number.", ctx.name());
+        ctx.setReturn(-1);
+    }
+}
+
 void mf_item_weight(OpcodeContext& ctx)
 {
     Object* object = ctx.arg(0).asObject();
@@ -2201,6 +2253,11 @@ static void mf_set_rest_mode(OpcodeContext& ctx)
 static void mf_set_rest_heal_time(OpcodeContext& ctx)
 {
     pipboySetRestHealTime(ctx.arg(0).asInt());
+}
+
+static void mf_set_worldmap_heal_time(OpcodeContext& ctx)
+{
+    wmSetHealingInterval(ctx.arg(0).asInt());
 }
 
 static void mf_set_rest_option(OpcodeContext& ctx)

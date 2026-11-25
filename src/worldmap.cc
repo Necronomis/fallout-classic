@@ -1058,6 +1058,12 @@ static FrmImage _townFrmImage;
 static Map wmForceEncounterMapId = MAP_INVALID;
 static EncounterFlag wmForceEncounterFlags = ENCOUNTER_FLAG_NONE;
 static bool wmEncounterDetectionEnabled = true;
+
+// SFALL: set_worldmap_heal_time. Game ticks between two healings of the party
+// while travelling: 0 is the original once per second of real time, a
+// negative value is never.
+static int wmHealingInterval = 0;
+static unsigned int wmLastHealTime = 0;
 static int worldmapTravelDelay;
 static int worldmapSlots = 0;
 static unsigned int wmLastTravelTick;
@@ -1602,6 +1608,7 @@ static int wmGenDataInit()
     wmForceEncounterMapId = MAP_INVALID;
     wmForceEncounterFlags = ENCOUNTER_FLAG_NONE;
     wmEncounterDetectionEnabled = true;
+    wmHealingInterval = 0;
     wmTerrainNameOverrides.clear();
     wmResetTrailMarkers();
     wmTownTitleOverrides.clear();
@@ -1662,6 +1669,7 @@ static int wmGenDataReset()
     wmForceEncounterMapId = MAP_INVALID;
     wmForceEncounterFlags = ENCOUNTER_FLAG_NONE;
     wmEncounterDetectionEnabled = true;
+    wmHealingInterval = 0;
     wmTerrainNameOverrides.clear();
     wmResetTrailMarkers();
     carInterfaceArtFrmId = kDefaultCarInterfaceArtFrmId;
@@ -3339,6 +3347,12 @@ void wmSetEncounterDetection(bool enabled)
     wmEncounterDetectionEnabled = enabled;
 }
 
+void wmSetHealingInterval(int minutes)
+{
+    wmHealingInterval = minutes >= 0 ? minutes * 60 * 10 : -1;
+    wmLastHealTime = gameTimeGetTime();
+}
+
 bool wmRestModeIsDisabled()
 {
     return (wmRestMode & RestModeFlag::Disabled) != RestModeFlag::None;
@@ -3493,6 +3507,7 @@ static int wmWorldMapFunc(int a1)
     wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
 
     unsigned int partyHealTime = 0;
+    wmLastHealTime = gameTimeGetTime();
     Map map = MAP_INVALID;
     int rc = 0;
     wmResetTerrainInfo();
@@ -3544,21 +3559,28 @@ static int wmWorldMapFunc(int a1)
             wmPartyWalkingStep();
 
             if (wmGenData.isInCar) {
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-
+                int carSpeed = 3;
                 if (gameGetGlobalVar(GVAR_CAR_BLOWER)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
 
                 if (gameGetGlobalVar(GVAR_NEW_RENO_CAR_UPGRADE)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
 
                 if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR)) {
-                    wmPartyWalkingStep();
-                    wmPartyWalkingStep();
+                    carSpeed += 3;
+                }
+
+                int carFuelBefore = wmGenData.carFuel;
+                wmGenData.carFuel = CAR_FUEL_MAX;
+                wmCarUseGas(100);
+                int carFuelUsed = CAR_FUEL_MAX - wmGenData.carFuel;
+                wmGenData.carFuel = carFuelBefore;
+
+                scriptHooks_CarTravel(&carSpeed, &carFuelUsed);
+
+                for (int step = 0; step < carSpeed; step++) {
                     wmPartyWalkingStep();
                 }
 
@@ -3567,7 +3589,7 @@ static int wmWorldMapFunc(int a1)
                     wmGenData.carImageCurrentFrameIndex = 0;
                 }
 
-                wmCarUseGas(100);
+                wmGenData.carFuel = std::max(0, carFuelBefore - carFuelUsed);
 
                 if (wmGenData.carFuel <= 0) {
                     wmGenData.walkDestinationX = 0;
@@ -3602,7 +3624,17 @@ static int wmWorldMapFunc(int a1)
 
             wmInterfaceRefresh();
 
-            if (getTicksBetween(now, partyHealTime) > 1000) {
+            bool healingDue;
+            if (wmHealingInterval == 0) {
+                healingDue = getTicksBetween(now, partyHealTime) > 1000;
+            } else {
+                healingDue = wmHealingInterval > 0 && gameTimeGetTime() - wmLastHealTime > static_cast<unsigned int>(wmHealingInterval);
+                if (healingDue) {
+                    wmLastHealTime = gameTimeGetTime();
+                }
+            }
+
+            if (healingDue) {
                 if (_partyMemberRestingHeal(3)) {
                     interfaceRenderHitPoints(false);
                     partyHealTime = now;

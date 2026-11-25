@@ -21,6 +21,7 @@
 #include "movie.h"
 #include "object.h"
 #include "platform_compat.h"
+#include "sfall_script_hooks.h"
 #include "pointer_registry.h"
 #include "proto.h"
 #include "queue.h"
@@ -1525,6 +1526,12 @@ char* gameSoundBuildInterfaceName(const char* a1)
 // 0x451760
 char* sfxBuildWeaponName(WeaponSoundEffect effectType, Object* weapon, HitMode hitMode, Object* target)
 {
+    // SFALL: HOOK_BUILDSFXWEAPON names the sound itself.
+    static char hookFileName[COMPAT_MAX_FNAME];
+    if (scriptHooks_BuildSfxWeapon(static_cast<int>(effectType), weapon, hitMode, target, hookFileName, sizeof(hookFileName))) {
+        return hookFileName;
+    }
+
     int soundVariant = 1;
     char materialCode;
     char weaponSoundCode = weaponGetSoundId(weapon);

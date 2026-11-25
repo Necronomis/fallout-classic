@@ -38,6 +38,7 @@ int critterDecBaseStat(Object* critter, Stat stat);
 int critterSetBonusStat(Object* critter, Stat stat, int value);
 void protoCritterDataResetStats(CritterProtoData* data);
 void critterUpdateDerivedStats(Object* critter);
+void critterUpdateDerivedHitPoints(Object* critter);
 char* statGetName(Stat stat);
 char* statGetDescription(Stat stat);
 char* statGetValueDescription(int value);

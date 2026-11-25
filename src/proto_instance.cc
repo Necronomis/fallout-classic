@@ -263,6 +263,45 @@ int objectExamine(Object* critter, Object* target)
 // [critter] is a critter who's performing an action. Can be NULL.
 // [fn] can be called up to three times when [target] is an ammo.
 //
+// SFALL: Prints a description in which line breaks are written out as "\n":
+// the message monitor and the inventory start a new line there, the barter
+// screen, which shows one line, puts a space.
+static void objectExaminePrintDescription(const char* description, void (*fn)(const char* string))
+{
+    if (strstr(description, "\\n") == nullptr) {
+        fn(description);
+        return;
+    }
+
+    if (fn == displayMonitorAddMessage) {
+        displayMonitorAddMessageWithLineBreaks(description);
+        return;
+    }
+
+    std::string text(description);
+    if (fn == gameDialogRenderSupplementaryMessage) {
+        for (size_t pos = text.find("\\n"); pos != std::string::npos; pos = text.find("\\n", pos)) {
+            text.replace(pos, 2, " ");
+        }
+        fn(text.c_str());
+        return;
+    }
+
+    size_t start = 0;
+    while (start < text.length()) {
+        size_t end = text.find("\\n", start);
+        if (end == std::string::npos) {
+            fn(text.c_str() + start);
+            break;
+        }
+
+        if (end != start) {
+            fn(text.substr(start, end - start).c_str());
+        }
+        start = end + 2;
+    }
+}
+
 // 0x49AD88
 int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* string))
 {
@@ -297,7 +336,7 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
         std::string hookDescription;
         if (scriptHooks_DescriptionObject(target, hookDescription)) {
             barterDescription = hookDescription;
-            fn(hookDescription.c_str());
+            objectExaminePrintDescription(hookDescription.c_str(), fn);
         } else {
             char* description = objectGetDescription(target);
             if (description != nullptr && strcmp(description, _proto_none_str) == 0) {
@@ -314,7 +353,7 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
             } else {
                 if (ProtoId(target).objectType() != OBJ_TYPE_CRITTER || !critterIsDead(target)) {
                     barterDescription = description;
-                    fn(description);
+                    objectExaminePrintDescription(description, fn);
                 }
             }
         }
@@ -323,6 +362,10 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
     if (!fullItemDescInBarter) {
         barterDescription.clear();
     } else if (!barterDescription.empty()) {
+        for (size_t pos = barterDescription.find("\\n"); pos != std::string::npos; pos = barterDescription.find("\\n", pos)) {
+            barterDescription.replace(pos, 2, " ");
+        }
+
         if (barterDescription.length() > 160) {
             barterDescription.resize(158);
             barterDescription += "...";

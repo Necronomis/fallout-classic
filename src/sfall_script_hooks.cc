@@ -805,6 +805,118 @@ int scriptHooks_ToHit(Object* attacker, Object* defender, int tile, HitMode hitM
 }
 
 /*
+Runs on every car movement step on the world map.
+
+int     arg0 - the car speed, in steps
+int     arg1 - the fuel the step uses
+
+int     ret0 - overrides the car speed (negative: no override)
+int     ret1 - overrides the fuel used
+*/
+void scriptHooks_CarTravel(int* speedPtr, int* fuelUsedPtr)
+{
+    if (scriptHooks[HOOK_CARTRAVEL].empty()) {
+        return;
+    }
+
+    ScriptHookCall hook(HOOK_CARTRAVEL, 2, { *speedPtr, *fuelUsedPtr });
+    hook.call();
+
+    if (hook.numReturnValues() > 0 && hook.getReturnValueAt(0).asInt() >= 0) {
+        *speedPtr = hook.getReturnValueAt(0).asInt();
+    }
+    if (hook.numReturnValues() > 1) {
+        *fuelUsedPtr = hook.getReturnValueAt(1).asInt();
+    }
+}
+
+/*
+Runs before a weapon sound effect is played or queued, to name its file.
+
+int     arg0 - effect type: 0 ready/reload, 1 attack, 2 out of ammo, 3 flying, 4 hit
+Item    arg1 - the weapon
+int     arg2 - attack type (ATKTYPE_*)
+Obj     arg3 - the target (can be 0)
+
+String  ret0 - the sound effect file name, without extension
+*/
+bool scriptHooks_BuildSfxWeapon(int effectType, Object* weapon, HitMode hitMode, Object* target, char* fileName, size_t fileNameSize)
+{
+    if (scriptHooks[HOOK_BUILDSFXWEAPON].empty()) {
+        return false;
+    }
+
+    ScriptHookCall hook(HOOK_BUILDSFXWEAPON, 1, { effectType, weapon, hitMode, target });
+    hook.call();
+
+    if (hook.numReturnValues() <= 0 || !hook.getReturnValueAt(0).isString()) {
+        return false;
+    }
+
+    snprintf(fileName, fileNameSize, "%s", hook.getReturnValueAt(0).asString());
+    return true;
+}
+
+/*
+Runs when the AI picks the better of two weapons while searching its inventory.
+
+Critter arg0 - the critter searching for a weapon
+Item    arg1 - the weapon chosen from the two
+Item    arg2 - the first choice
+Item    arg3 - the second choice
+Critter arg4 - the critter's target (can be 0)
+
+Item    ret0 - overrides the chosen weapon
+*/
+Object* scriptHooks_BestWeapon(Object* critter, Object* bestWeapon, Object* weapon1, Object* weapon2, Object* target)
+{
+    if (scriptHooks[HOOK_BESTWEAPON].empty()) {
+        return bestWeapon;
+    }
+
+    ScriptHookCall hook(HOOK_BESTWEAPON, 1, { critter, bestWeapon, weapon1, weapon2, target });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        bestWeapon = hook.getReturnValueAt(0).asObject();
+    }
+
+    return bestWeapon;
+}
+
+/*
+Runs when a game event rolls for success or failure.
+
+int     arg0 - event type: 1 attack, 2 bullet of a burst, 3 skill, 4 Repair, 5 Doctor, 6 Steal (thief), 7 Steal (the target catching the thief)
+int     arg1 - the roll result (ROLL_*)
+int     arg2 - the chance value
+int     arg3 - the bonus to critical success
+int     arg4 - chance - random(1, 100); negative is a failure
+
+int     ret0 - overrides the roll result
+*/
+Roll scriptHooks_RollCheck(int eventType, Roll roll, int chance, int bonus, int randomChance)
+{
+    if (scriptHooks[HOOK_ROLLCHECK].empty()) {
+        return roll;
+    }
+
+    ScriptHookCall hook(HOOK_ROLLCHECK, 1, { eventType, static_cast<int>(roll), chance, bonus, randomChance });
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        int rollOverride = hook.getReturnValueAt(0).asInt();
+        if (rollIsValid(rollOverride)) {
+            roll = static_cast<Roll>(rollOverride);
+        } else {
+            debugPrint("HOOK_ROLLCHECK: ignoring invalid roll override %d", rollOverride);
+        }
+    }
+
+    return roll;
+}
+
+/*
 Runs after Fallout has decided if an attack will hit or miss.
 
 int     arg0 - If the attack will hit: 0 - critical miss, 1 - miss, 2 - hit, 3 - critical hit
