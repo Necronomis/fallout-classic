@@ -39,6 +39,7 @@
 #include "scripts.h"
 #include "sfall_animation.h"
 #include "sfall_arrays.h"
+#include "sfall_config.h"
 #include "sfall_filesystem.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
@@ -419,6 +420,27 @@ static void op_game_loaded(Program* program)
 static void op_graphics_funcs_available(Program* program)
 {
     programStackPushInteger(program, 0);
+}
+
+// sfall 5: an integer setting of sfall's own configuration (ddraw.ini), by
+// section and key, or |defaultValue| when it is not set.
+static void op_get_sfall_config_int(Program* program)
+{
+    int defaultValue = programStackPopInteger(program);
+    ProgramValue keyValue = programStackPopValue(program);
+    ProgramValue sectionValue = programStackPopValue(program);
+
+    if (!keyValue.isString() || !sectionValue.isString()) {
+        programStackPushInteger(program, -1);
+        return;
+    }
+
+    const char* key = programGetString(program, keyValue.opcode, keyValue.integerValue);
+    const char* section = programGetString(program, sectionValue.opcode, sectionValue.integerValue);
+
+    int value;
+    configGetInt(&gSfallConfig, section, key, &value, defaultValue);
+    programStackPushInteger(program, value);
 }
 
 static void op_sneak_success(Program* program)
@@ -3000,6 +3022,8 @@ void sfallOpcodesInit()
     // 0x8281 - any sfall_func8(string funcName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
     interpreterRegisterOpcode(0x8281, op_sfall_func8);
 
+    // 0x8282 - int get_sfall_config_int(string section, string key, int default) (sfall 5)
+    interpreterRegisterOpcode(0x8282, op_get_sfall_config_int);
     // 0x827d - void register_hook_proc_spec(int hook, procedure proc)
     interpreterRegisterOpcode(0x827d, op_register_hook_proc);
     // 0x827e - void reg_anim_callback(procedure proc)
