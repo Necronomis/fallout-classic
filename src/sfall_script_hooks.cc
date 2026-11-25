@@ -805,6 +805,32 @@ int scriptHooks_ToHit(Object* attacker, Object* defender, int tile, HitMode hitM
 }
 
 /*
+Runs on every car movement step on the world map.
+
+int     arg0 - the car speed, in steps
+int     arg1 - the fuel the step uses
+
+int     ret0 - overrides the car speed (negative: no override)
+int     ret1 - overrides the fuel used
+*/
+void scriptHooks_CarTravel(int* speedPtr, int* fuelUsedPtr)
+{
+    if (scriptHooks[HOOK_CARTRAVEL].empty()) {
+        return;
+    }
+
+    ScriptHookCall hook(HOOK_CARTRAVEL, 2, { *speedPtr, *fuelUsedPtr });
+    hook.call();
+
+    if (hook.numReturnValues() > 0 && hook.getReturnValueAt(0).asInt() >= 0) {
+        *speedPtr = hook.getReturnValueAt(0).asInt();
+    }
+    if (hook.numReturnValues() > 1) {
+        *fuelUsedPtr = hook.getReturnValueAt(1).asInt();
+    }
+}
+
+/*
 Runs when a game event rolls for success or failure.
 
 int     arg0 - event type: 1 attack, 2 bullet of a burst, 3 skill, 4 Repair, 5 Doctor, 6 Steal (thief), 7 Steal (the target catching the thief)

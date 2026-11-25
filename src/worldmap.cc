@@ -3559,21 +3559,28 @@ static int wmWorldMapFunc(int a1)
             wmPartyWalkingStep();
 
             if (wmGenData.isInCar) {
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-                wmPartyWalkingStep();
-
+                int carSpeed = 3;
                 if (gameGetGlobalVar(GVAR_CAR_BLOWER)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
 
                 if (gameGetGlobalVar(GVAR_NEW_RENO_CAR_UPGRADE)) {
-                    wmPartyWalkingStep();
+                    carSpeed += 1;
                 }
 
                 if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR)) {
-                    wmPartyWalkingStep();
-                    wmPartyWalkingStep();
+                    carSpeed += 3;
+                }
+
+                int carFuelBefore = wmGenData.carFuel;
+                wmGenData.carFuel = CAR_FUEL_MAX;
+                wmCarUseGas(100);
+                int carFuelUsed = CAR_FUEL_MAX - wmGenData.carFuel;
+                wmGenData.carFuel = carFuelBefore;
+
+                scriptHooks_CarTravel(&carSpeed, &carFuelUsed);
+
+                for (int step = 0; step < carSpeed; step++) {
                     wmPartyWalkingStep();
                 }
 
@@ -3582,7 +3589,7 @@ static int wmWorldMapFunc(int a1)
                     wmGenData.carImageCurrentFrameIndex = 0;
                 }
 
-                wmCarUseGas(100);
+                wmGenData.carFuel = std::max(0, carFuelBefore - carFuelUsed);
 
                 if (wmGenData.carFuel <= 0) {
                     wmGenData.walkDestinationX = 0;
