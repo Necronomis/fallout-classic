@@ -1424,17 +1424,18 @@ bool scriptHooks_CanUseWeapon(bool result, Object* critter, Object* weapon, HitM
 */
 Object* scriptHooks_TargetObject(bool attacking, bool isValid, Object* object)
 {
-    // What the last run answered: nothing, -1 or an object.
-    static ProgramValue lastReturn(0);
+    // What the last run answered (sfall's targetRet): 0 for the object the
+    // engine found, -1 for no target, or an object.
+    static bool lastReturnRefuses = false;
+    static Object* lastReturnObject = nullptr;
     static bool hasLastReturn = false;
 
-    auto isRefusal = [](const ProgramValue& value) { return value.isInt() && value.asInt() == -1; };
-    auto isDefault = [](const ProgramValue& value) { return value.isInt() && value.asInt() == 0; };
-
-    if (attacking && !isDefault(lastReturn)) {
-        isValid = !isRefusal(lastReturn);
+    // SFALL: gmouse_handle_event_hook. An answer given while hovering stands
+    // for the click.
+    if (attacking && (lastReturnRefuses || lastReturnObject != nullptr)) {
+        isValid = !lastReturnRefuses;
         if (isValid) {
-            object = lastReturn.asObject();
+            object = lastReturnObject;
         }
     }
 
@@ -1445,20 +1446,28 @@ Object* scriptHooks_TargetObject(bool attacking, bool isValid, Object* object)
     }
 
     if (!attacking) {
-        lastReturn = ProgramValue(0);
+        lastReturnRefuses = false;
+        lastReturnObject = nullptr;
     }
 
     hook.call();
 
     if (hook.numReturnValues() > 0) {
-        const ScriptHookValue& value = hook.getReturnValueAt(0);
-        lastReturn = isDefault(value.toProgramValue(nullptr)) ? ProgramValue(object) : value.toProgramValue(nullptr);
-        object = isRefusal(lastReturn) ? nullptr : lastReturn.asObject();
+        ProgramValue value = hook.getReturnValueAt(0).toProgramValue(nullptr);
+        lastReturnRefuses = value.isInt() && value.asInt() == -1;
+        if (lastReturnRefuses) {
+            lastReturnObject = nullptr;
+        } else if (value.isPointer() && value.asObject() != nullptr) {
+            lastReturnObject = value.asObject();
+        } else {
+            lastReturnObject = object;
+        }
+        object = lastReturnObject;
         hasLastReturn = true;
     } else if (hasLastReturn && attacking) {
         hasLastReturn = false;
-        if (!isRefusal(lastReturn) && !isDefault(lastReturn)) {
-            object = lastReturn.asObject();
+        if (!lastReturnRefuses) {
+            object = lastReturnObject;
         }
     }
 
