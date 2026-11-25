@@ -7,6 +7,7 @@
 #include "art.h"
 #include "art_defs.h"
 #include "config.h"
+#include "content_config.h"
 #include "debug.h"
 #include "game.h"
 #include "message.h"
@@ -395,7 +396,11 @@ int traitGetStatModifier(Stat stat)
         break;
     case STAT_CARRY_WEIGHT:
         if (traitIsSelectedAndActive(TRAIT_SMALL_FRAME)) {
-            modifier -= 10 * critterGetBaseStat(gDude, STAT_STRENGTH);
+            // SFALL: SmallFrameFix. The penalty counts the Strength the player
+            // has, bonuses included, not only the base.
+            bool smallFrameFix = false;
+            configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "small_frame_fix", &smallFrameFix, false);
+            modifier -= 10 * (smallFrameFix ? critterGetStat(gDude, STAT_STRENGTH) : critterGetBaseStat(gDude, STAT_STRENGTH));
         }
         break;
     case STAT_SEQUENCE:
