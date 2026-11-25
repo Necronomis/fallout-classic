@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <vector>
+
 #include "audio.h"
 #include "db.h"
 #include "debug.h"
@@ -20,6 +22,11 @@ static char* lips_fix_string(const char* fileName, size_t length);
 static int lipsReadV1(LipsData* lipsData, File* stream);
 static int _lips_make_speech();
 static unsigned char lipsGetPhoneme(int index);
+static int lipsComposedOpen(const char* filePath, AudioFileInfo* info, bool* isMemoryBackedPtr);
+static int lipsComposedClose(int handle);
+static int lipsComposedRead(int handle, void* buffer, unsigned int size);
+static long lipsComposedSeek(int handle, long offset, int origin);
+static long lipsComposedGetSize(int handle);
 
 // 0x519240 head_phoneme_current
 unsigned char gLipsCurrentPhoneme = 0;
@@ -66,6 +73,11 @@ static int _speechStartTime = 0;
 
 // 0x613CA0 lips_subdir_name
 static char _lips_subdir_name[14];
+
+// The decoded audio of a composed line while soundLoad reads it.
+static std::vector<unsigned char> gLipsComposedAudio;
+static int gLipsComposedSampleRate;
+static size_t gLipsComposedPosition;
 
 // 0x47AAC0 lips_fix_string
 static char* lips_fix_string(const char* fileName, size_t length)
@@ -525,6 +537,135 @@ static int _lips_make_speech()
     if (settings.sound.debug) {
         debugPrint("lips_make_speech: loaded %s\n", path);
     }
+
+    return 0;
+}
+
+static int lipsComposedOpen(const char* filePath, AudioFileInfo* info, bool* isMemoryBackedPtr)
+{
+    gLipsComposedPosition = 0;
+    if (info != nullptr) {
+        info->channels = 1;
+        info->sampleRate = gLipsComposedSampleRate;
+        info->bitsPerSample = 16;
+    }
+    if (isMemoryBackedPtr != nullptr) {
+        *isMemoryBackedPtr = true;
+    }
+    return 1;
+}
+
+static int lipsComposedClose(int handle)
+{
+    gLipsComposedAudio.clear();
+    gLipsComposedAudio.shrink_to_fit();
+    gLipsComposedPosition = 0;
+    return 0;
+}
+
+static int lipsComposedRead(int handle, void* buffer, unsigned int size)
+{
+    size_t available = gLipsComposedAudio.size() - gLipsComposedPosition;
+    size_t count = size < available ? size : available;
+    memcpy(buffer, gLipsComposedAudio.data() + gLipsComposedPosition, count);
+    gLipsComposedPosition += count;
+    return static_cast<int>(count);
+}
+
+static long lipsComposedSeek(int handle, long offset, int origin)
+{
+    long base = 0;
+    if (origin == SEEK_CUR) {
+        base = static_cast<long>(gLipsComposedPosition);
+    } else if (origin == SEEK_END) {
+        base = static_cast<long>(gLipsComposedAudio.size());
+    }
+
+    long position = base + offset;
+    if (position < 0) {
+        position = 0;
+    } else if (position > static_cast<long>(gLipsComposedAudio.size())) {
+        position = static_cast<long>(gLipsComposedAudio.size());
+    }
+
+    gLipsComposedPosition = static_cast<size_t>(position);
+    return position;
+}
+
+static long lipsComposedGetSize(int handle)
+{
+    return static_cast<long>(gLipsComposedAudio.size());
+}
+
+// CE: a talking head's line joined in memory from several recordings (see
+// speech_compose.cc). The audio is 16-bit mono at `sampleRate`; the markers
+// count its bytes, as a .LIP's do.
+int lipsLoadComposed(const char* headFileName, const char* name, const unsigned char* phonemes, int phonemeCount, const SpeechMarker* markers, int markerCount, const unsigned char* audio, int audioSize, int sampleRate)
+{
+    if (phonemeCount <= 0 || markerCount <= 0 || audioSize <= 0) {
+        return -1;
+    }
+
+    lipsFree();
+
+    snprintf(_lips_subdir_name, sizeof(_lips_subdir_name), "%s", headFileName);
+    char* sep = strchr(_lips_subdir_name, '.');
+    if (sep != nullptr) {
+        *sep = '\0';
+    }
+
+    strncpy(gLipsData.fileName, name, sizeof(gLipsData.fileName));
+
+    gLipsData.version = 2;
+    gLipsData.field_4 = 22528;
+    gLipsData.flags = LipsFlags::None;
+    gLipsData.phonemeCount = phonemeCount;
+    gLipsData.markerCount = markerCount;
+
+    gLipsData.phonemes = (unsigned char*)internal_malloc(phonemeCount);
+    gLipsData.markers = (SpeechMarker*)internal_malloc(sizeof(*gLipsData.markers) * markerCount);
+    if (gLipsData.phonemes == nullptr || gLipsData.markers == nullptr) {
+        debugPrint("Out of memory in lipsLoadComposed.\n");
+        lipsFree();
+        return -1;
+    }
+
+    memcpy(gLipsData.phonemes, phonemes, phonemeCount);
+    memcpy(gLipsData.markers, markers, sizeof(*gLipsData.markers) * markerCount);
+
+    gLipsData.field_38 = 0;
+    gLipsData.field_34 = 0;
+    gLipsData.field_48 = 0;
+    gLipsData.startOffset = 0;
+    gLipsData.field_3C = 50;
+    gLipsData.field_40 = 100;
+
+    strcpy(gLipsData.audioExtension, "ACM");
+    strcpy(gLipsData.textExtension, "TXT");
+    strcpy(gLipsData.lipExtension, "LIP");
+
+    gLipsData.sound = soundAllocate(SOUND_TYPE_MEMORY, SOUND_16BIT);
+    if (gLipsData.sound == nullptr) {
+        debugPrint("\nsoundAllocate failed in lipsLoadComposed!");
+        lipsFree();
+        return -1;
+    }
+
+    soundSetFileIO(gLipsData.sound, lipsComposedOpen, lipsComposedClose, lipsComposedRead, nullptr, lipsComposedSeek, nullptr, lipsComposedGetSize);
+
+    gLipsComposedAudio.assign(audio, audio + audioSize);
+    gLipsComposedSampleRate = sampleRate;
+
+    char path[] = "composed";
+    if (soundLoad(gLipsData.sound, path) != SOUND_NO_ERROR) {
+        gLipsComposedAudio.clear();
+        debugPrint("lipsLoadComposed: soundLoad failed\n");
+        lipsFree();
+        return -1;
+    }
+
+    _head_marker_current = 0;
+    gLipsCurrentPhoneme = lipsGetPhoneme(0);
 
     return 0;
 }
