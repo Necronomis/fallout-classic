@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "animation_defs.h"
+#include "content_config.h"
 #include "db.h"
 #include "debug.h"
 #include "game.h"
@@ -158,6 +159,16 @@ int ScriptHookCall::numReturnValues() const { return _numRetVals; }
 int ScriptHookCall::numScriptReturnValues() const { return _scriptRetVals; }
 HookType ScriptHookCall::hookType() const { return _hookType; }
 
+void ScriptHookCall::setReturnArgs(std::initializer_list<int> argIndexes)
+{
+    assert(argIndexes.size() <= HOOKS_MAX_RETURN_VALUES);
+    _numReturnArgs = 0;
+    for (int index : argIndexes) {
+        assert(index >= 0 && index < _numArgs);
+        _returnArgs[_numReturnArgs++] = index;
+    }
+}
+
 void ScriptHookCall::call()
 {
     if (_callStack.size() == MAX_HOOK_CALL_DEPTH) {
@@ -166,12 +177,27 @@ void ScriptHookCall::call()
     }
     _callStack.push_back(this);
 
+    // Off in sfall, where a later script sees the engine's arguments and only
+    // the last answer counts. On, an earlier script's answer (Olympus's
+    // hs_combatdamage knocking a target down) reaches a later one (EcCo's
+    // damage mod), which builds its answer on it instead of discarding it.
+    bool returnsFeedArgs = false;
+    if (_numReturnArgs > 0) {
+        configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "hook_returns_feed_args", &returnsFeedArgs, false);
+    }
+
     const auto& hooksOfType = scriptHooks[_hookType];
     for (int i = static_cast<int>(hooksOfType.size()) - 1; i >= 0; --i) {
         const auto& hook = hooksOfType[i];
         _scriptArgs = 0;
         _scriptRetVals = 0;
         programExecuteProcedure(hook.program, hook.procedureIndex);
+
+        if (returnsFeedArgs) {
+            for (int ret = 0; ret < _scriptRetVals && ret < _numReturnArgs; ret++) {
+                _args[_returnArgs[ret]] = _retVals[ret];
+            }
+        }
     }
 
     assert(_callStack.back() == this);
@@ -987,6 +1013,7 @@ void scriptHooks_DeathAnim(Object* attacker, Object* defender, Object* weapon, i
             defender,
             damage,
             *anim });
+    hook.setReturnArgs({ 4 });
 
     hook.call();
 
@@ -1238,6 +1265,7 @@ void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult)
             attack->hitMode,
             attack // this is how sfall did it.. TODO: make sure get/set_object_data handler is safe!
         });
+    hook.setReturnArgs({ 2, 3, 4, 5, 10 });
 
     hook.call();
 
