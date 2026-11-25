@@ -441,11 +441,17 @@ static void perksLoadSfallData(Config* config)
 // SFALL: Set by apply_heaveho_fix.
 static bool gPerkHeaveHoTweak = false;
 
+// SFALL 5: metarule3(202, hexes). The hexes of throwing range a rank of Heave
+// Ho! adds under the tweak, six unless a script says otherwise (ddraw.dll
+// 5.1.6.1: case 202 at 0x100A2981 stores the value read at 0x100255A0).
+static int gPerkHeaveHoTweakRange = 6;
+
 // 0x4966B0 perk_reset
 void perksReset()
 {
     perkResetRanks();
     gPerkHeaveHoTweak = false;
+    gPerkHeaveHoTweakRange = 6;
 }
 
 // SFALL: apply_heaveho_fix. Heave Ho! needs no Strength and adds six hexes a
@@ -460,6 +466,16 @@ void perkApplyHeaveHoTweak()
 bool perkHasHeaveHoTweak()
 {
     return gPerkHeaveHoTweak;
+}
+
+int perkGetHeaveHoTweakRange()
+{
+    return gPerkHeaveHoTweakRange;
+}
+
+void perkSetHeaveHoTweakRange(int hexes)
+{
+    gPerkHeaveHoTweakRange = hexes;
 }
 
 // 0x4966B8 perk_exit

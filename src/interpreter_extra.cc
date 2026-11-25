@@ -105,6 +105,8 @@ typedef enum Metarule3 {
     METARULE3_CAR_OUT_OF_FUEL = 110,
     // probably returns city index
     METARULE3_MAP_GET_LOAD_AREA = 111,
+    // sfall 5: hexes of throwing range per rank of Heave Ho! under apply_heaveho_fix
+    METARULE3_SFALL_HEAVE_HO_RANGE = 202,
 } Metarule3;
 
 typedef enum CritterTrait {
@@ -2138,6 +2140,9 @@ static void opMetarule3(Program* program)
         break;
     case METARULE3_MAP_GET_LOAD_AREA:
         result.integerValue = mapGetLoadedAreaId();
+        break;
+    case METARULE3_SFALL_HEAVE_HO_RANGE:
+        perkSetHeaveHoTweakRange(param1.integerValue);
         break;
     }
 

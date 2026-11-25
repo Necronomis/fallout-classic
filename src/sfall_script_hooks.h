@@ -139,7 +139,8 @@ typedef enum {
     HOOK_STDPROCEDURE = 40,
     HOOK_STDPROCEDURE_END = 41,
 
-    //    HOOK_TARGETOBJECT = 42,
+    // The attack cursor is over an object, or the player attacks it. Override the target.
+    HOOK_TARGETOBJECT = 42,
 
     // Random encounter occurs. Override map or cancel the encounter.
     HOOK_ENCOUNTER = 43,
@@ -157,10 +158,16 @@ typedef enum {
     // Allows to prevent PC or NPC from using a weapon.
     HOOK_CANUSEWEAPON = 48,
 
-    // RESERVED 49..60
+    // RESERVED 49..60, of which sfall 5 uses:
+
+    // An attack starts or its animations have ended (sfall 5).
+    HOOK_COMBATATTACK = 55,
 
     // Weapon SFX name is generated.
     HOOK_BUILDSFXWEAPON = 61,
+
+    // An item is put into an inventory (sfall 5).
+    HOOK_INVENTORYADD = 72,
 
     HOOK_COUNT,
 } HookType;
@@ -399,6 +406,9 @@ void scriptHooks_BarterPrice(BarterPriceContext* ctx);
 FrmId scriptHooks_AdjustFid(const FrmId& vanillaFrmId, const FrmId& modifiedFrmId);
 bool scriptHooks_InvenWield(Object* critter, Object* item, InvenSlot slot, int isWield, int isRemove, bool filterInactiveHand = true);
 bool scriptHooks_CanUseWeapon(bool result, Object* critter, Object* weapon, HitMode hitMode);
+Object* scriptHooks_TargetObject(bool attacking, bool isValid, Object* object);
+void scriptHooks_CombatAttack(Attack* attack, bool finished);
+void scriptHooks_InventoryAdd(Object* owner, Object* item, int quantity);
 
 } // namespace fallout
 

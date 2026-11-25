@@ -3778,6 +3778,7 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
     }
 
     attackInit(&_main_ctd, attacker, defender, hitMode, hitLocation);
+    scriptHooks_CombatAttack(&_main_ctd, false);
     debugPrint("computing attack...\n");
 
     if (attackCompute(&_main_ctd) == -1) {
@@ -5760,6 +5761,7 @@ void _combat_anim_finished()
             }
         }
 
+        scriptHooks_CombatAttack(&_main_ctd, true);
         attackInit(&_main_ctd, _main_ctd.attacker, nullptr, HIT_MODE_PUNCH, HIT_LOCATION_TORSO);
 
         if ((attacker->data.critter.combat.results & (DAM_KNOCKED_OUT | DAM_KNOCKED_DOWN)) != DAM_NONE) {

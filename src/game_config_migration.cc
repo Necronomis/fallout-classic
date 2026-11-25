@@ -236,6 +236,7 @@ namespace {
         { kSfallMisc, "PipBoyAvailableAtGameStart", CONTENT_CONFIG_START_SECTION, "pipboy", "0" },
         // [maps]
         { kSfallMisc, "DisableSpecialMapIDs", CONTENT_CONFIG_MAPS_SECTION, "disable_special_map_ids", "0" },
+        { kSfallMisc, "CorpseDeleteTime", CONTENT_CONFIG_MAPS_SECTION, "corpse_delete_days", "6" },
         // [karma]
         { kSfallMisc, "KarmaFRMs", CONTENT_CONFIG_KARMA_SECTION, "frms" },
         { kSfallMisc, "KarmaPoints", CONTENT_CONFIG_KARMA_SECTION, "points" },
@@ -316,6 +317,7 @@ namespace {
         { kSfallMisc, "DisplayElectricalResist", CONTENT_CONFIG_MISC_SECTION, "display_electrical_resist", "0" },
         { kSfallMisc, "SpecialDeathGVAR", CONTENT_CONFIG_MISC_SECTION, "special_death_gvar", "491" },
         { kSfallMisc, "ObjCanSeeObj_ShootThru_Fix", CONTENT_CONFIG_MISC_SECTION, "obj_can_see_obj_shoot_thru_fix", "0" },
+        { kSfallMisc, "SmallFrameFix", CONTENT_CONFIG_MISC_SECTION, "small_frame_fix", "0" },
         { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "SpeedInterfaceCounterAnims", CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
@@ -325,6 +327,7 @@ namespace {
         { kSfallMisc, "ReloadReserve", CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", "-1" },
         { kSfallMisc, "FullItemDescInBarter", CONTENT_CONFIG_ITEMS_SECTION, "full_item_desc_in_barter", "0" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
+        { kSfallMisc, "WorldMapTimeMod", CONTENT_CONFIG_WORLDMAP_SECTION, "time_mod", "100" },
         { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallInterface, "TravelMarkerStyles", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", "" },
 
@@ -449,6 +452,24 @@ static bool contentConfigMigrateFromSfall(Config* sfallConfig, const char* conte
     migrateStartInt("StartMonth", "month", 6);
     migrateStartInt("StartDay", "day", 24);
     migrateStartInt("StartTime", "time", 824);
+
+    bool worldMapEncounterFix;
+    if (configGetBool(sfallConfig, kSfallMisc, "WorldMapEncounterFix", &worldMapEncounterFix)
+        && worldMapEncounterFix) {
+        int encounterRate = 5;
+        configGetInt(sfallConfig, kSfallMisc, "WorldMapEncounterRate", &encounterRate);
+        configSetInt(migratedConfig.get(), CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", encounterRate);
+        migrated = true;
+    }
+
+    // sfall 5: the engine's Arroyo events (dreams, the fall of Arroyo, the
+    // endings counted from GVAR_FALLOUT_2) are what game_events switches.
+    bool disableArroyoEvents;
+    if (configGetBool(sfallConfig, kSfallMisc, "DisableArroyoEvents", &disableArroyoEvents)
+        && disableArroyoEvents) {
+        configSetInt(migratedConfig.get(), CONTENT_CONFIG_MISC_SECTION, "game_events", 0);
+        migrated = true;
+    }
 
     for (const auto& entry : kSfallMigrationEntries) {
         char* value;

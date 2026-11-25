@@ -34,6 +34,10 @@ class Program;
 void sfall_metarule(Program* program, int args);
 void mf_string_format(OpcodeContext& ctx);
 
+// Regions scripts put on the game's own windows (add_region).
+void sfallInterfaceRegionsUpdate();
+void sfallInterfaceRegionsReset();
+
 } // namespace fallout
 
 #endif /* FALLOUT_SFALL_METARULES_H_ */

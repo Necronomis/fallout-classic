@@ -1255,10 +1255,16 @@ static int _map_age_dead_critters()
 
     // NOTE: The original (0x483334) replaces dead bodies by blood stains
     // after 6 days and also removes the blood stains after 14 days.
+    // SFALL: CorpseDeleteTime (0x483348), in days: 0 is twelve hours, 13 the
+    // most.
+    int corpseDeleteDays = 6;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MAPS_SECTION, "corpse_delete_days", &corpseDeleteDays, 6);
+    int corpseDeleteHours = corpseDeleteDays <= 0 ? 12 : std::min(corpseDeleteDays, 13) * 24;
+
     int agingType;
     if (hoursSinceLastVisit > 14 * 24) {
         agingType = 2;
-    } else if (hoursSinceLastVisit > 6 * 24) {
+    } else if (hoursSinceLastVisit > corpseDeleteHours) {
         agingType = 1;
     } else {
         return 0;

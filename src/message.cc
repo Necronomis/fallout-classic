@@ -12,6 +12,7 @@
 
 #include "content_config.h"
 #include "debug.h"
+#include "game.h"
 #include "memory.h"
 #include "platform_compat.h"
 #include "proto_types.h"
@@ -36,6 +37,7 @@ static constexpr int kLastTemporaryMessageListId = 0x3FFF;
 
 struct MessageListRepositoryState {
     std::array<MessageList*, STANDARD_MESSAGE_LIST_COUNT> standardMessageLists;
+    std::array<MessageList*, STANDARD_MESSAGE_LIST_COUNT> standardMessageListsFromFile;
     std::array<MessageList*, PROTO_MESSAGE_LIST_COUNT> protoMessageLists;
     std::unordered_map<int, MessageList*> persistentMessageLists;
     std::unordered_map<int, MessageList*> temporaryMessageLists;
@@ -764,6 +766,13 @@ void messageListRepositoryExit()
             delete pair.second;
         }
 
+        for (MessageList* messageList : _messageListRepositoryState->standardMessageListsFromFile) {
+            if (messageList != nullptr) {
+                messageListFree(messageList);
+                delete messageList;
+            }
+        }
+
         delete _messageListRepositoryState;
         _messageListRepositoryState = nullptr;
     }
@@ -805,12 +814,58 @@ int messageListRepositoryAddExtra(const char* path)
     return messageListId;
 }
 
+// SFALL 5: the lists the engine holds only while their screen is open are
+// read from their files at other times, so message_str_game answers at any
+// moment (ddraw.dll 5.1.6.1 carries the file names in list order and loads a
+// list it finds empty; sfall-mods reads inventry.msg on game start).
+static MessageList* messageListRepositoryGetStandardFromFile(int standardMessageList)
+{
+    const char* fileName;
+    switch (standardMessageList) {
+    case STANDARD_MESSAGE_LIST_CUSTOM:
+        fileName = "custom.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_INVENTORY:
+        fileName = "inventry.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_LSGAME:
+        fileName = "lsgame.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_OPTIONS:
+        fileName = "options.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_PIPBOY:
+        fileName = "pipboy.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_QUESTS:
+        fileName = "quests.msg";
+        break;
+    case STANDARD_MESSAGE_LIST_SKILLDEX:
+        fileName = "skilldex.msg";
+        break;
+    default:
+        return nullptr;
+    }
+
+    MessageList*& messageList = _messageListRepositoryState->standardMessageListsFromFile[standardMessageList];
+    if (messageList == nullptr) {
+        char path[COMPAT_MAX_PATH];
+        snprintf(path, sizeof(path), "%s%s", gGameMsgPath, fileName);
+        messageList = messageListRepositoryLoad(path);
+    }
+
+    return messageList;
+}
+
 char* messageListRepositoryGetMsg(int messageListId, int messageId)
 {
     MessageList* messageList = nullptr;
 
     if (messageListId >= kFirstStandardMessageListId && messageListId <= kLastStandardMessageListId) {
         messageList = _messageListRepositoryState->standardMessageLists[messageListId - kFirstStandardMessageListId];
+        if (messageList == nullptr) {
+            messageList = messageListRepositoryGetStandardFromFile(messageListId - kFirstStandardMessageListId);
+        }
     } else if (messageListId >= kFirstProtoMessageListId && messageListId <= kLastProtoMessageListId) {
         messageList = _messageListRepositoryState->protoMessageLists[messageListId - kFirstProtoMessageListId];
     } else if (messageListId >= kFirstPersistentMessageListId && messageListId <= kLastPersistentMessageListId) {
