@@ -1323,6 +1323,20 @@ static int inventoryFilterHandleInput(int keyCode)
         return keyCode;
     }
 
+    // A click in the inventory window raises it, and it is modal: button
+    // checks stop at it, so a filter pane left below it no longer answers.
+    // Keep the panes above it.
+    int below = windowGetStackIndex(gInventoryWindow);
+    if (gInventoryFilterWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+        below = std::max(below, windowGetStackIndex(gInventoryBarterBackgroundWindow));
+    }
+    for (int pane = 0; pane < INVENTORY_FILTER_PANE_COUNT; pane++) {
+        int win = gInventoryFilterPanes[pane].win;
+        if (win != -1 && windowGetStackIndex(win) < below) {
+            windowShow(win);
+        }
+    }
+
     if (keyCode >= INVENTORY_FILTER_KEY && keyCode < INVENTORY_FILTER_KEY_MAX) {
         inventoryFilterPress((keyCode - INVENTORY_FILTER_KEY) / 10, (keyCode - INVENTORY_FILTER_KEY) % 10, false);
         return -1;

@@ -1242,6 +1242,14 @@ int windowGetRect(int win, Rect* rect)
     return 0;
 }
 
+// CE: where [win] is in the stack of windows, 0 at the bottom; -1 for no
+// such window.
+int windowGetStackIndex(int win)
+{
+    Window* window = windowGetWindow(win);
+    return window != nullptr ? gWindowIndexes[window->id] : -1;
+}
+
 // 0x4D797C
 int _win_check_all_buttons()
 {
