@@ -36,6 +36,15 @@ Reference: sfall-Extended, Extended branch at 6652b703 (`Modules/SubModules/AI.*
   drops the rest; several Resurrection maps list seven or eight, with chances that add up to 100
   only when all are counted. All of them play here (`MAP_AMBIENT_SOUND_EFFECTS_CAPACITY`).
 
+## Fallout of Nevada: the inventory filter (`src/inventory.cc`)
+
+- **Built in (`ui.inventory_filter`).** Mr.Stalin's script hid items by moving them into a
+  temporary container, and worked around that in places. Built in, a list only shows less, so:
+  corpses and living critters get the same filter and the same second column as containers (the
+  script only re-sorted their lists, with no column for the other side); the Drop All key follows
+  the rule of the Drop All button (containers, corpses and the player's team; the script's key also
+  emptied the inventory onto a stranger being pickpocketed, with no steal check).
+
 ## All chapters
 
 - **Objects read after they are destroyed.** Scripts (and the engine's own use handler) read an

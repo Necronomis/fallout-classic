@@ -198,6 +198,10 @@ struct UISettings {
     // Maximum number of columns in inventory and loot windows
     int inventory_columns = 1;
 
+    // Category buttons beside the item lists of the inventory, loot and
+    // barter windows (Mr.Stalin's Inventory Filter, built in).
+    bool inventory_filter = false;
+
     // 0 - No indicator, vanilla
     // 1 - Simple indicator
     // 2 - Detailed indicator, works with inventory_columns > 1 only

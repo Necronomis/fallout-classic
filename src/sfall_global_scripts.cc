@@ -11,6 +11,7 @@
 #include "input.h"
 #include "platform_compat.h"
 #include "scripts.h"
+#include "settings.h"
 #include "sfall_config.h"
 #include "sfall_script_hooks.h"
 
@@ -90,6 +91,12 @@ bool sfall_gl_scr_init()
     if (filesLength != 0) {
         for (int index = 0; index < filesLength; index++) {
             if (sfall_gl_scr_is_game_script(files[index])) {
+                continue;
+            }
+
+            // The inventory filter mod's script, when the engine does its
+            // job (ui.inventory_filter).
+            if (settings.ui.inventory_filter && compat_stricmp(files[index], "gl_InvenFilter.int") == 0) {
                 continue;
             }
 
