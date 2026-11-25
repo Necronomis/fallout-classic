@@ -250,12 +250,15 @@ const LegacyHookScript* scriptHooksLegacyScripts(int* countPtr)
         { "hs_sneak", HOOK_SNEAK },
         { "hs_stdprocedure", HOOK_STDPROCEDURE },
         { "hs_stdprocedure", HOOK_STDPROCEDURE_END },
+        { "hs_targetobject", HOOK_TARGETOBJECT },
         { "hs_encounter", HOOK_ENCOUNTER },
         { "hs_adjustrads", HOOK_ADJUSTRADS },
         { "hs_rollcheck", HOOK_ROLLCHECK },
         { "hs_bestweapon", HOOK_BESTWEAPON },
         { "hs_canuseweapon", HOOK_CANUSEWEAPON },
+        { "hs_combatattack", HOOK_COMBATATTACK },
         { "hs_buildsfxweapon", HOOK_BUILDSFXWEAPON },
+        { "hs_addinventobj", HOOK_INVENTORYADD },
     };
 
     *countPtr = static_cast<int>(sizeof(scripts) / sizeof(scripts[0]));
@@ -1402,6 +1405,111 @@ bool scriptHooks_CanUseWeapon(bool result, Object* critter, Object* weapon, HitM
         return result;
     }
     return hook.getReturnValueAt(0).asInt() != 0;
+}
+
+/*
+    HOOK_TARGETOBJECT
+
+    Runs when the targeting cursor hovers over an object, or when the player
+    tries to attack the target object.
+
+    int     arg0 - event type: 0 - the cursor hovers over the object, 1 - the player tries to attack it
+    int     arg1 - 1 when the target object is valid to attack, 0 otherwise
+    Obj     arg2 - the target object
+
+    mixed   ret0 - overrides the target object, or -1 to prevent the attack
+
+    As in sfall, an override given while hovering stands for the click that
+    follows it.
+*/
+Object* scriptHooks_TargetObject(bool attacking, bool isValid, Object* object)
+{
+    // What the last run answered: nothing, -1 or an object.
+    static ProgramValue lastReturn(0);
+    static bool hasLastReturn = false;
+
+    auto isRefusal = [](const ProgramValue& value) { return value.isInt() && value.asInt() == -1; };
+    auto isDefault = [](const ProgramValue& value) { return value.isInt() && value.asInt() == 0; };
+
+    if (attacking && !isDefault(lastReturn)) {
+        isValid = !isRefusal(lastReturn);
+        if (isValid) {
+            object = lastReturn.asObject();
+        }
+    }
+
+    ScriptHookCall hook(HOOK_TARGETOBJECT, 1, { attacking ? 1 : 0, isValid ? 1 : 0, object });
+
+    if (!isValid) {
+        object = nullptr;
+    }
+
+    if (!attacking) {
+        lastReturn = ProgramValue(0);
+    }
+
+    hook.call();
+
+    if (hook.numReturnValues() > 0) {
+        const ScriptHookValue& value = hook.getReturnValueAt(0);
+        lastReturn = isDefault(value.toProgramValue(nullptr)) ? ProgramValue(object) : value.toProgramValue(nullptr);
+        object = isRefusal(lastReturn) ? nullptr : lastReturn.asObject();
+        hasLastReturn = true;
+    } else if (hasLastReturn && attacking) {
+        hasLastReturn = false;
+        if (!isRefusal(lastReturn) && !isDefault(lastReturn)) {
+            object = lastReturn.asObject();
+        }
+    }
+
+    return object;
+}
+
+/*
+    HOOK_COMBATATTACK (sfall 5)
+
+    Not in sfall 4's documentation. Number, arguments and return values are
+    those of ddraw.dll 5.1.6.1 (0x1011BF30), which runs it once the attack is
+    set up and before it is computed, and again when its animations have ended.
+
+    int     arg0 - 0 before the attack, 1 after it
+    Critter arg1 - the attacker
+    Obj     arg2 - the target
+    Item    arg3 - the weapon
+    int     arg4 - the body part aimed at
+    int     arg5 - the hit mode
+
+    int     ret0 - overrides the body part (before the attack only; -1 leaves it)
+    int     ret1 - overrides the hit mode (before the attack only)
+*/
+void scriptHooks_CombatAttack(Attack* attack, bool finished)
+{
+    ScriptHookCall hook(HOOK_COMBATATTACK, finished ? 0 : 2,
+        { finished ? 1 : 0, attack->attacker, attack->intendedTarget, attack->weapon, attack->defenderHitLocation, attack->hitMode });
+    hook.call();
+
+    if (hook.numReturnValues() > 0 && hook.getReturnValueAt(0).asInt() != -1) {
+        attack->defenderHitLocation = static_cast<HitLocation>(hook.getReturnValueAt(0).asInt());
+    }
+
+    if (hook.numReturnValues() > 1) {
+        attack->hitMode = static_cast<HitMode>(hook.getReturnValueAt(1).asInt());
+    }
+}
+
+/*
+    HOOK_INVENTORYADD (sfall 5)
+
+    Not in sfall 4's documentation. Number and arguments are those of
+    ddraw.dll 5.1.6.1 (0x1011CFB0), which runs it after item_add.
+
+    Obj     arg0 - the owner of the inventory
+    Item    arg1 - the item
+    int     arg2 - how many
+*/
+void scriptHooks_InventoryAdd(Object* owner, Object* item, int quantity)
+{
+    ScriptHookCall(HOOK_INVENTORYADD, 0, { owner, item, quantity }).call();
 }
 
 } // namespace fallout

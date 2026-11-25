@@ -366,8 +366,17 @@ int itemAttemptAdd(Object* owner, Object* itemToAdd, int quantity)
     return itemAdd(owner, itemToAdd, quantity);
 }
 
-// 0x4772B8 item_add_force
+static int itemAddForce(Object* owner, Object* itemToAdd, int quantity);
+
 int itemAdd(Object* owner, Object* itemToAdd, int quantity)
+{
+    int rc = itemAddForce(owner, itemToAdd, quantity);
+    scriptHooks_InventoryAdd(owner, itemToAdd, quantity);
+    return rc;
+}
+
+// 0x4772B8 item_add_force
+static int itemAddForce(Object* owner, Object* itemToAdd, int quantity)
 {
     if (quantity < 1) {
         return -1;

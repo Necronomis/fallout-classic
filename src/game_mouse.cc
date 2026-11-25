@@ -33,6 +33,7 @@
 #include "proto.h"
 #include "proto_instance.h"
 #include "settings.h"
+#include "sfall_script_hooks.h"
 #include "skill.h"
 #include "skilldex.h"
 #include "svga.h"
@@ -827,12 +828,14 @@ void gameMouseRefresh()
                 }
             } else if (gGameMouseMode == GAME_MOUSE_MODE_CROSSHAIR) {
                 Object* pointedObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, false, gElevation);
+                bool pointedObjectIsValid = pointedObject != nullptr;
                 if (pointedObject == nullptr) {
                     pointedObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, false, gElevation);
-                    if (!objectIsDoor(pointedObject)) {
-                        pointedObject = nullptr;
-                    }
+                    pointedObjectIsValid = objectIsDoor(pointedObject);
                 }
+
+                // SFALL: HOOK_TARGETOBJECT (0x44BB16).
+                pointedObject = scriptHooks_TargetObject(false, pointedObjectIsValid, pointedObject);
 
                 if (pointedObject != nullptr) {
                     bool pointedObjectIsCritter = FrmId(pointedObject).objectType() == OBJ_TYPE_CRITTER;
@@ -1144,12 +1147,14 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
 
         if (gGameMouseMode == GAME_MOUSE_MODE_CROSSHAIR) {
             Object* targetObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, false, gElevation);
+            bool targetObjIsValid = targetObj != nullptr;
             if (targetObj == nullptr) {
                 targetObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, false, gElevation);
-                if (!objectIsDoor(targetObj)) {
-                    targetObj = nullptr;
-                }
+                targetObjIsValid = objectIsDoor(targetObj);
             }
+
+            // SFALL: HOOK_TARGETOBJECT (0x44C286).
+            targetObj = scriptHooks_TargetObject(true, targetObjIsValid, targetObj);
 
             if (targetObj != nullptr) {
                 _combat_attack_this(targetObj);

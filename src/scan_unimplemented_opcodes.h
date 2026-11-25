@@ -63,12 +63,15 @@ bool is_implemented_hook(int hookId)
     case 35: // HOOK_USESKILLON
     case 40: // HOOK_STDPROCEDURE
     case 41: // HOOK_STDPROCEDURE_END
+    case 42: // HOOK_TARGETOBJECT
     case 43: // HOOK_ENCOUNTER
     case 45: // HOOK_ADJUSTRADS
     case 46: // HOOK_ROLLCHECK
     case 47: // HOOK_BESTWEAPON
     case 48: // HOOK_CANUSEWEAPON
+    case 55: // HOOK_COMBATATTACK
     case 61: // HOOK_BUILDSFXWEAPON
+    case 72: // HOOK_INVENTORYADD
         return true;
     default:
         return false;
@@ -134,13 +137,24 @@ std::string get_hook_name(int hookId)
         nullptr, // 52
         nullptr, // 53
         nullptr, // 54
-        nullptr, // 55
+        "HOOK_COMBATATTACK",
         nullptr, // 56
         nullptr, // 57
         nullptr, // 58
         nullptr, // 59
         nullptr, // 60
         "HOOK_BUILDSFXWEAPON",
+        nullptr, // 62
+        nullptr, // 63
+        nullptr, // 64
+        nullptr, // 65
+        nullptr, // 66
+        nullptr, // 67
+        nullptr, // 68
+        nullptr, // 69
+        nullptr, // 70
+        nullptr, // 71
+        "HOOK_INVENTORYADD",
         "HOOK_COUNT"
     };
     const size_t hook_names_count = sizeof(hook_names) / sizeof(hook_names[0]);
