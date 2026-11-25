@@ -25,13 +25,14 @@ typedef struct STRUCT_56DAE0_FIELD_4_FIELD_C {
 } STRUCT_56DAE0_FIELD_4_FIELD_C;
 
 typedef struct STRUCT_56DAE0_FIELD_4 {
-    void* field_0;
-    char* field_4;
-    void* field_8;
+    void* field_0; // title
+    char* field_4; // name
+    void* field_8; // text
     STRUCT_56DAE0_FIELD_4_FIELD_C* field_C;
-    int field_10;
+    int field_10; // first option shown
     int field_14;
-    int field_18; // probably font number
+    short field_18; // font
+    short field_1A; // flags
 } STRUCT_56DAE0_FIELD_4;
 
 typedef struct STRUCT_56DAE0 {
