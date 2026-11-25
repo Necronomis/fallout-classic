@@ -328,18 +328,31 @@ unsigned int gameTimeGetTime()
 // sfall's TimeLimit. 0 to 13: the number of years the game lasts (13 in
 // Fallout 2). Below zero there is no limit: the 32-bit clock is wound back 13
 // years whenever it gets that far, and with -2 or -3 the years wound back are
-// added to the date so the calendar keeps counting.
+// added to the date so the calendar keeps counting. Above 13 (sfall 5, "maximum
+// 100 years"; ddraw.dll 5.1.6.1 at 0x100EABB0 and 0x100C49F0): the clock is
+// wound back and the date counts on in the same way, and the game ends when
+// the years wound back plus the years on the clock reach the limit.
 static int gameTimeLimit()
 {
     static int limit = INT_MAX;
     if (limit == INT_MAX && gContentConfig.isInitialized()) {
         limit = 13;
         configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "time_limit_years", &limit, 13);
-        if (limit < -3 || limit > 13) {
+        if (limit < -3) {
             limit = 13;
         }
     }
     return limit == INT_MAX ? 13 : limit;
+}
+
+static bool gameTimeWraps()
+{
+    return gameTimeLimit() < 0 || gameTimeLimit() > 13;
+}
+
+static bool gameTimeDateCountsOn()
+{
+    return gameTimeLimit() <= -2 || gameTimeLimit() > 13;
 }
 
 // Years taken off the clock so far (saved in sfallgv.sav, as sfall does).
@@ -359,7 +372,7 @@ void gameTimeSetAddedYears(int years)
 static void gameTimeWrap()
 {
     const unsigned int span = 13u * GAME_TIME_TICKS_PER_YEAR;
-    if (gameTimeLimit() >= 0 || gGameTime < span) {
+    if (!gameTimeWraps() || gGameTime < span) {
         return;
     }
 
@@ -372,7 +385,7 @@ static void gameTimeWrap()
 void gameTimeGetDate(int* monthPtr, int* dayPtr, int* yearPtr)
 {
     int year = (gGameTime / GAME_TIME_TICKS_PER_DAY + gStartDay) / 365 + gStartYear;
-    if (gameTimeLimit() <= -2) {
+    if (gameTimeDateCountsOn()) {
         year += gGameTimeAddedYears;
     }
     int month = gStartMonth;
@@ -450,12 +463,16 @@ void gameTimeAddTicks(int ticks)
 
     bool shouldProcessGameTimeEvent = false;
 
-    gameTimeWrap();
-
     unsigned int year = gGameTime / GAME_TIME_TICKS_PER_YEAR;
+    if (gameTimeWraps()) {
+        year += gGameTimeAddedYears;
+    }
+
     if (gameTimeLimit() >= 0 && year >= static_cast<unsigned int>(gameTimeLimit())) {
         endgameSetupDeathEnding(ENDGAME_DEATH_ENDING_REASON_TIMEOUT);
         _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
+    } else {
+        gameTimeWrap();
     }
 
     // FIXME: This condition will never be true.
