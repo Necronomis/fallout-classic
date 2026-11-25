@@ -5970,16 +5970,100 @@ CombatBadShot _combat_check_bad_shot(Object* attacker, Object* defender, HitMode
     return COMBAT_BAD_SHOT_OK;
 }
 
-// 0x426744
-bool _combat_to_hit(Object* target, int* accuracy)
+// SFALL: AutoMoveToAttack. An unarmed or melee attack on a target out of
+// reach walks the player up to it first, when the action points cover both
+// the way and the attack.
+static bool combatAutoMoveToAttack()
 {
+    bool autoMove = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "auto_move_to_attack", &autoMove, false);
+    return autoMove;
+}
+
+// Returns the number of steps to walk, or -1 if the attack is not possible.
+static int combatDudeMeleeApproachDistance(Object* target, HitMode hitMode, bool aiming)
+{
+    Object* weapon = critterGetWeaponForHitMode(gDude, hitMode);
+    if (weaponGetAttackTypeForHitMode(weapon, hitMode) > ATTACK_TYPE_MELEE) {
+        return -1;
+    }
+
+    int distance = _make_path(gDude, gDude->tile, target->tile, nullptr, 0);
+    if (distance == 0) {
+        return -1;
+    }
+
+    distance -= weaponGetRange(gDude, hitMode);
+
+    int actionPoints = gDude->data.critter.combat.ap + _combat_free_move;
+    int actionPointsRequired = critterGetMovementPointCostAdjustedForCrippledLegs(gDude, distance);
+    if (actionPointsRequired > actionPoints) {
+        return -1;
+    }
+
+    actionPointsRequired += weaponGetActionPointCost(gDude, hitMode, aiming);
+    return actionPointsRequired <= actionPoints ? distance : -1;
+}
+
+// Returns 0 once the player stands in reach, 1 if the weapon has no ammo,
+// -1 if the target stays out of range and -2 if the player died on the way.
+static int combatDudeMoveToAttackTarget(Object* target, HitMode hitMode, bool aiming)
+{
+    int distance = combatDudeMeleeApproachDistance(target, hitMode, aiming);
+    if (distance == -1) {
+        return -1;
+    }
+
+    Object* weapon = critterGetWeaponForHitMode(gDude, hitMode);
+    if (ammoGetCapacity(weapon) > 0 && !weaponHasAmmoForAttack(weapon, hitMode)) {
+        return 1;
+    }
+
+    reg_anim_begin(ANIMATION_REQUEST_RESERVED);
+    if (distance >= 3) {
+        animationRegisterRunToObject(gDude, target, distance, -1);
+    } else {
+        animationRegisterMoveToObject(gDude, target, distance, -1);
+    }
+
+    if (reg_anim_end() != 0) {
+        return -1;
+    }
+
+    _combat_turn_run();
+
+    return critterIsDead(gDude) ? -2 : 0;
+}
+
+// 0x426744
+bool _combat_to_hit(Object* target, int* accuracy, bool* afterMove)
+{
+    if (afterMove != nullptr) {
+        *afterMove = false;
+    }
+
     HitMode hitMode;
     bool aiming;
     if (interfaceGetCurrentHitMode(&hitMode, &aiming) == -1) {
         return false;
     }
 
-    if (_combat_check_bad_shot(gDude, target, hitMode, aiming) != COMBAT_BAD_SHOT_OK) {
+    CombatBadShot rc = _combat_check_bad_shot(gDude, target, hitMode, aiming);
+    if (rc != COMBAT_BAD_SHOT_OK) {
+        // SFALL: AutoMoveToAttack (0x42677A). A target the player can walk
+        // up to and hit shows the chance without the distance.
+        if (rc == COMBAT_BAD_SHOT_OUT_OF_RANGE
+            && combatAutoMoveToAttack()
+            && combatDudeMeleeApproachDistance(target, hitMode, aiming) >= 0) {
+            if (afterMove != nullptr) {
+                *afterMove = true;
+            }
+
+            *accuracy = attackDetermineToHit(gDude, gDude->tile, target, HIT_LOCATION_UNCALLED, hitMode, false);
+
+            return true;
+        }
+
         return false;
     }
 
@@ -6011,6 +6095,21 @@ void _combat_attack_this(Object* target)
     const char* sfx;
 
     CombatBadShot rc = _combat_check_bad_shot(gDude, target, hitMode, aiming);
+
+    // SFALL: AutoMoveToAttack (0x42690C).
+    if (rc == COMBAT_BAD_SHOT_OUT_OF_RANGE && combatAutoMoveToAttack()) {
+        switch (combatDudeMoveToAttackTarget(target, hitMode, aiming)) {
+        case 0:
+            rc = COMBAT_BAD_SHOT_OK;
+            break;
+        case 1:
+            rc = COMBAT_BAD_SHOT_NO_AMMO;
+            break;
+        case -2:
+            return;
+        }
+    }
+
     switch (rc) {
     case COMBAT_BAD_SHOT_NO_AMMO:
         item = critterGetWeaponForHitMode(gDude, hitMode);

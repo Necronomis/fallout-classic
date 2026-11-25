@@ -298,6 +298,7 @@ namespace {
         { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "SpeedInterfaceCounterAnims", CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", "0" },
         { kSfallMisc, "FastShotFix", CONTENT_CONFIG_COMBAT_SECTION, "fast_shot_fix", "0" },
+        { kSfallMisc, "AutoMoveToAttack", CONTENT_CONFIG_COMBAT_SECTION, "auto_move_to_attack", "0" },
         { kSfallMisc, "MotionScannerFlags", CONTENT_CONFIG_ITEMS_SECTION, "motion_scanner_flags", "0" },
         { kSfallMisc, "ReloadReserve", CONTENT_CONFIG_ITEMS_SECTION, "reload_reserve", "-1" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
