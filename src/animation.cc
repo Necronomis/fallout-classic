@@ -10,8 +10,8 @@
 #include "art.h"
 #include "color.h"
 #include "combat.h"
-#include "content_config.h"
 #include "combat_ai.h"
+#include "content_config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -376,9 +376,9 @@ static AnimationSad gAnimationSads[ANIMATION_SEQUENCE_LIST_MAX];
 #define PATH_NODE_MAX 40000
 #define PATH_NODE_CAPACITY pathNodeCapacity()
 
-// 0x542FD4 dad
 static int pathNodeCapacity();
 
+// 0x542FD4 dad
 static PathNode gClosedPathNodeList[PATH_NODE_MAX];
 
 // 0x54CC14 anim_set
@@ -393,12 +393,12 @@ static PathNode gOpenPathNodeList[PATH_NODE_MAX];
 // 0x56C7DC curr_anim_counter
 static int gAnimationDescriptionCurrentIndex;
 
-// anim_init
 static int pathNodeCapacity()
 {
     return settings.ui.path_nodes > 0 ? settings.ui.path_nodes * 2000 : 10000;
 }
 
+// anim_init
 // 0x413A20
 void animationInit()
 {

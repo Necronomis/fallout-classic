@@ -2,9 +2,9 @@
 
 #include <stdio.h>
 
-#include "content_config.h"
 #include "art.h"
 #include "art_defs.h"
+#include "content_config.h"
 #include "debug.h"
 #include "game.h"
 #include "memory.h"
@@ -456,7 +456,8 @@ void perksReset()
 
 // SFALL: apply_heaveho_fix. Heave Ho! needs no Strength and adds six hexes a
 // rank to the throwing range instead of two points of Strength (see
-// `weaponGetRange`). It lasts until the game is reset, as in sfall.
+// `weaponGetThrowRange`). The range rule lasts until the game is reset; the
+// Strength requirement stays lifted for the session, as in sfall.
 void perkApplyHeaveHoTweak()
 {
     gPerkDescriptions[PERK_HEAVE_HO].stats[STAT_STRENGTH] = 0;
