@@ -146,6 +146,10 @@ struct UISettings {
     // with town maps drawn for it (entrances are not moved).
     int expand_world_map = 0;
 
+    // sfall 5's WideWorldMap: with expand_world_map, the 1280x720 window when
+    // the chapter has worldmap_wide.frm and the screen is wide enough.
+    bool wide_world_map = false;
+
     // sfall 5's WorldMapBlackTranslucency: unexplored world map tiles are
     // drawn dark instead of black, so the terrain shows through.
     bool world_map_translucent_unexplored = false;

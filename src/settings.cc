@@ -308,6 +308,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(enable_high_resolution_stencil);
     SETTING(extend_ap_bar);
     SETTING_P(expand_world_map, clamp(0, 2));
+    SETTING(wide_world_map);
     SETTING(world_map_translucent_unexplored);
     SETTING(display_city_reputation);
     SETTING(expand_barter_window);

@@ -80,6 +80,15 @@ static int wmExpandX = 0;
 static int wmExpandY = 0;
 static int wmExpandMode = 0;
 
+// sfall 5: WideWorldMap. With ExpandWorldMap, the 1280x720 window on
+// worldmap_wide.frm: the same panel 390 pixels further right and a wider map.
+#define WM_WIDE_WINDOW_WIDTH (1280)
+#define WM_WIDE_ART_NAME "worldmap_wide.frm"
+static bool wmExpandWide = false;
+
+// The stretched town map (702x684) is centred in the wide view.
+#define WM_TOWN_MAP_OFFSET_X (wmExpandWide ? (WM_VIEW_WIDTH - 702) / 2 : 0)
+
 #define WM_WINDOW_DIAL_X (532 + wmExpandX)
 #define WM_WINDOW_DIAL_Y (48)
 
@@ -5141,11 +5150,25 @@ static void wmInterfaceExpandInit()
     wmExpandMode = 0;
     wmExpandX = 0;
     wmExpandY = 0;
+    wmExpandWide = false;
 
     if (settings.ui.expand_world_map == 0
         || screenGetWidth() < WM_EXPANDED_WINDOW_WIDTH
         || screenGetHeight() < WM_EXPANDED_WINDOW_HEIGHT) {
         return;
+    }
+
+    if (settings.ui.wide_world_map && screenGetWidth() >= WM_WIDE_WINDOW_WIDTH) {
+        FrmImage wideFrmImage;
+        if (wideFrmImage.lock(OBJ_TYPE_INTERFACE, WM_WIDE_ART_NAME)
+            && wideFrmImage.getWidth() == WM_WIDE_WINDOW_WIDTH
+            && wideFrmImage.getHeight() == WM_EXPANDED_WINDOW_HEIGHT) {
+            wmExpandMode = settings.ui.expand_world_map;
+            wmExpandWide = true;
+            wmExpandX = WM_WIDE_WINDOW_WIDTH - 640;
+            wmExpandY = WM_EXPANDED_WINDOW_HEIGHT - 480;
+            return;
+        }
     }
 
     FrmImage backgroundFrmImage;
@@ -5205,7 +5228,10 @@ static int wmInterfaceInit()
         return -1;
     }
 
-    if (!_backgroundFrmImage.lock(wmExpandMode != 0 ? InterfaceFrameId::WorldMapExpandedDialogBox : InterfaceFrameId::WorldMapDialogBox)) {
+    bool backgroundLocked = wmExpandWide
+        ? _backgroundFrmImage.lock(OBJ_TYPE_INTERFACE, WM_WIDE_ART_NAME)
+        : _backgroundFrmImage.lock(wmExpandMode != 0 ? InterfaceFrameId::WorldMapExpandedDialogBox : InterfaceFrameId::WorldMapDialogBox);
+    if (!backgroundLocked) {
         return -1;
     }
 
@@ -6920,7 +6946,7 @@ static int wmTownMapInit()
         }
 
         wmTownMapButtonId[index] = buttonCreate(wmBkWin,
-            entranceX,
+            entranceX + WM_TOWN_MAP_OFFSET_X,
             entranceY,
             wmGenData.hotspotNormalFrmImage.getWidth(),
             wmGenData.hotspotNormalFrmImage.getHeight(),
@@ -6952,21 +6978,25 @@ static int wmTownMapRefresh()
 {
     // SFALL: ExpandWorldMap. A town map smaller than the view is stretched
     // over it (0x4C4BFF).
+    if (wmExpandWide) {
+        bufferFill(wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X, WM_VIEW_WIDTH, WM_VIEW_HEIGHT, WM_WINDOW_WIDTH, COLOR_BLACK);
+    }
+
     if (wmExpandMode != 0 && (_townFrmImage.getWidth() < 700 || _townFrmImage.getHeight() < 682)) {
         blitBufferToBufferStretch(_townFrmImage.getData(),
             _townFrmImage.getWidth(),
             _townFrmImage.getHeight(),
             _townFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X + WM_TOWN_MAP_OFFSET_X,
             702,
             684,
             WM_WINDOW_WIDTH);
     } else {
         blitBufferToBuffer(_townFrmImage.getData(),
-            std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH),
+            std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH - WM_TOWN_MAP_OFFSET_X),
             std::min(_townFrmImage.getHeight(), WM_VIEW_HEIGHT),
             _townFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X + WM_TOWN_MAP_OFFSET_X,
             WM_WINDOW_WIDTH);
     }
 
@@ -7003,7 +7033,7 @@ static int wmTownMapRefresh()
                 windowDrawText(wmBkWin,
                     messageListItem.text,
                     width,
-                    textX,
+                    textX + WM_TOWN_MAP_OFFSET_X,
                     textY,
                     COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_SHADOWED);
             }
