@@ -13,7 +13,7 @@
 # the list shows the inside of a bag.
 {1003}{}{Before using, close the container.}
 
-# smart_barter: the money the player added to an offer by itself.
+# smart_barter: the money the game added to the player's offer.
 {1004}{}{Automatically been proposed yet %d money.}
 
 # save_in_combat_fix: the game will not save at this moment of a fight.

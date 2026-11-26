@@ -34,7 +34,7 @@ Reference: sfall-Extended, Extended branch at 6652b703 (`Modules/SubModules/AI.*
 
 - **Ambient sounds.** The 1998 engine keeps the first six sounds of a map's `ambient_sfx` list and
   drops the rest; several Resurrection maps list seven or eight, with chances that add up to 100
-  only when all are counted. All of them play here (`MAP_AMBIENT_SOUND_EFFECTS_CAPACITY`).
+  only when all are counted. Here a map keeps up to sixteen (`MAP_AMBIENT_SOUND_EFFECTS_CAPACITY`).
 
 ## Fallout of Nevada: the inventory filter (`src/inventory.cc`)
 
