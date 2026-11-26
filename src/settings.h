@@ -146,6 +146,10 @@ struct UISettings {
     // with town maps drawn for it (entrances are not moved).
     int expand_world_map = 0;
 
+    // sfall 5's DisplayCityReputation: the character screen shows each town's
+    // reputation value beside its name.
+    bool display_city_reputation = false;
+
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 

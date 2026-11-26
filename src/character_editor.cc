@@ -4533,10 +4533,18 @@ static int characterPrintToFile(const char* fileName)
                 townReputationMessageId = 2000; // Idolized
             }
 
-            snprintf(title1, sizeof(title1),
-                "  %s: %s",
-                title2,
-                getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, townReputationMessageId));
+            if (settings.ui.display_city_reputation) {
+                snprintf(title1, sizeof(title1),
+                    "  %s: %s (%d)",
+                    title2,
+                    getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, townReputationMessageId),
+                    townReputation);
+            } else {
+                snprintf(title1, sizeof(title1),
+                    "  %s: %s",
+                    title2,
+                    getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, townReputationMessageId));
+            }
             fileWriteString(title1, stream);
             fileWriteString("\n", stream);
         }
@@ -5863,10 +5871,19 @@ static void characterEditorDrawKarmaFolder()
             }
 
             msg = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, townReputationBaseMessageId);
-            snprintf(formattedText, sizeof(formattedText),
-                "%s: %s",
-                cityShortName,
-                msg);
+            // sfall 5: DisplayCityReputation adds the value.
+            if (settings.ui.display_city_reputation) {
+                snprintf(formattedText, sizeof(formattedText),
+                    "%s: %s (%d)",
+                    cityShortName,
+                    msg,
+                    townReputation);
+            } else {
+                snprintf(formattedText, sizeof(formattedText),
+                    "%s: %s",
+                    cityShortName,
+                    msg);
+            }
 
             if (characterEditorFolderViewDrawString(formattedText)) {
                 gCharacterEditorFolderCardFrmId = townReputationFrmId;
