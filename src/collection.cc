@@ -321,6 +321,13 @@ struct Child {
         });
     }
 
+    // Waits for the reader to reach the end of the pipe. Only for a child that
+    // has exited.
+    void finishReading()
+    {
+        if (reader.joinable()) reader.join();
+    }
+
     bool popLine(std::string& line)
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -746,8 +753,12 @@ int collectionHostMain()
     while (true) {
         std::string line;
         bool gotLine = current->popLine(line);
-        if (!gotLine) {
-            if (!current->alive()) {
+        if (!gotLine && !current->alive()) {
+            // Its last line (QUIT from a closed window) may still be on its
+            // way through the reader.
+            current->finishReading();
+            gotLine = current->popLine(line);
+            if (!gotLine) {
                 // Closed or crashed without asking: from the title that ends the
                 // session, from a chapter it falls back to the title.
                 hostLog("%s exited without a request", current->id.c_str());
@@ -757,6 +768,8 @@ int collectionHostMain()
                 current->send("SHOW");
                 continue;
             }
+        }
+        if (!gotLine) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
