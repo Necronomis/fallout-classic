@@ -102,35 +102,6 @@ void aiTacticsBeginTurn(Object* critter)
     }
 }
 
-static bool tacticsIsDead(Object* critter)
-{
-    return (critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE;
-}
-
-static bool tacticsIsActive(Object* critter)
-{
-    return (critter->data.critter.combat.results & (DAM_DEAD | DAM_KNOCKED_OUT | DAM_LOSE_TURN)) == DAM_NONE;
-}
-
-// Action points [critter] pays to walk [steps] hexes, with crippled legs
-// counted.
-static int tacticsMoveCost(Object* critter, int steps)
-{
-    Dam results = critter->data.critter.combat.results;
-    if ((results & DAM_CRIP_LEG_LEFT) != DAM_NONE && (results & DAM_CRIP_LEG_RIGHT) != DAM_NONE) {
-        return steps * 8;
-    } else if ((results & DAM_CRIP_LEG_ANY) != DAM_NONE) {
-        return steps * 4;
-    }
-    return steps;
-}
-
-// Hexes [critter] can walk with [actionPoints].
-static int tacticsMoveSteps(Object* critter, int actionPoints)
-{
-    return actionPoints > 0 ? actionPoints / tacticsMoveCost(critter, 1) : 0;
-}
-
 static bool tacticsHasGun(Object* critter)
 {
     Object* item = critterGetItem2(critter);
@@ -205,11 +176,7 @@ static bool tacticsWalkTo(Object* critter, int tile, int pathLength)
         return false;
     }
 
-    _combat_turn_run();
-
-    if (!tacticsIsActive(critter)) {
-        critter->data.critter.combat.ap = 0;
-    }
+    aiFinishMovement(critter);
 
     return true;
 }
@@ -227,7 +194,7 @@ int aiTacticsCoverTile(Object* source, Object* target, int moveSteps, int* farTi
     *farDistancePtr = 0;
 
     int range = weaponGetRange(source, HIT_MODE_RIGHT_WEAPON_PRIMARY);
-    int farSteps = moveSteps + tacticsMoveSteps(source, critterGetStat(source, STAT_MAXIMUM_ACTION_POINTS));
+    int farSteps = moveSteps + aiMoveSteps(source, critterGetStat(source, STAT_MAXIMUM_ACTION_POINTS));
 
     std::vector<TacticsTile> tiles;
     tacticsTilesAround(source->tile, std::min(farSteps, kSearchRadius), tiles);
@@ -301,7 +268,7 @@ static bool tacticsCanAttackThisTurn(Object* source, Object* target, int actionP
 
     unsigned char rotations[kPathfinderMaxPathLength];
     int pathLength = _make_path(source, source->tile, target->tile, rotations, 0);
-    int steps = std::min(pathLength - 1, tacticsMoveSteps(source, actionPoints - cost));
+    int steps = std::min(pathLength - 1, aiMoveSteps(source, actionPoints - cost));
 
     int tile = source->tile;
     for (int index = 0; index < steps; index++) {
@@ -390,7 +357,7 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
             && critter != attacker
             && ProtoId(critter).objectType() == OBJ_TYPE_CRITTER
             && critter->data.critter.combat.team == attacker->data.critter.combat.team
-            && tacticsIsActive(critter)) {
+            && aiIsActive(critter)) {
             friendRotations.push_back(rotation);
         }
     }
@@ -402,8 +369,8 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
     int actionPoints = attacker->data.critter.combat.ap;
     int maxActionPoints = critterGetStat(attacker, STAT_MAXIMUM_ACTION_POINTS);
     int cost = std::max(weaponGetActionPointCost(attacker, hitMode, false), 1);
-    int steps = tacticsMoveSteps(attacker, actionPoints);
-    int reach = tacticsMoveSteps(attacker, actionPoints + maxActionPoints);
+    int steps = aiMoveSteps(attacker, actionPoints);
+    int reach = aiMoveSteps(attacker, actionPoints + maxActionPoints);
     if (steps <= 0) {
         return false;
     }
@@ -439,7 +406,7 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
             pathLength = tacticsFlankPath(attacker, defender, tile, rotations);
             if (pathLength <= steps
                 || pathLength > reach
-                || (maxActionPoints - tacticsMoveCost(attacker, pathLength - steps)) / cost < maxActionPoints / cost) {
+                || (maxActionPoints - aiMoveCost(attacker, pathLength - steps)) / cost < maxActionPoints / cost) {
                 continue;
             }
         }
@@ -454,7 +421,7 @@ bool aiTacticsMoveToFlankTile(Object* attacker, Object* defender, Object* weapon
     }
 
     auto attacksFrom = [&](int pathLength) {
-        int left = actionPoints - tacticsMoveCost(attacker, pathLength);
+        int left = actionPoints - aiMoveCost(attacker, pathLength);
         return left >= 0 ? left / cost : 0;
     };
     int attacks = nearest != -1 ? attacksFrom(nearest) : 0;
@@ -516,7 +483,7 @@ static int tacticsShootingPlaceFaults(Object* attacker, Object* defender, int ti
             || critter == defender
             || critter->data.critter.combat.team != attacker->data.critter.combat.team
             || critter->elevation != attacker->elevation
-            || tacticsIsDead(critter)) {
+            || aiIsDead(critter)) {
             continue;
         }
 
@@ -553,7 +520,7 @@ bool aiTacticsMoveToShootTile(Object* attacker, Object* defender, HitMode hitMod
     }
 
     int cost = weaponGetActionPointCost(attacker, hitMode, false);
-    int maxSteps = std::min(tacticsMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
+    int maxSteps = std::min(aiMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
     if (maxSteps <= 0) {
         return false;
     }
@@ -631,7 +598,7 @@ bool aiTacticsSpreadOut(Object* attacker, Object* defender, HitMode hitMode)
 
     int actionPoints = attacker->data.critter.combat.ap;
     int cost = std::max(weaponGetActionPointCost(attacker, hitMode, false), 1);
-    int maxSteps = std::min(tacticsMoveSteps(attacker, actionPoints % cost), kSpreadMaxSteps);
+    int maxSteps = std::min(aiMoveSteps(attacker, actionPoints % cost), kSpreadMaxSteps);
     if (maxSteps <= 0) {
         return false;
     }
@@ -709,7 +676,7 @@ static bool tacticsIsHostileToPlayer(Object* critter, Object** combatants, int c
 {
     int playerTeam = gDude->data.critter.combat.team;
     int team = critter->data.critter.combat.team;
-    if (team == playerTeam || tacticsIsDead(critter)) {
+    if (team == playerTeam || aiIsDead(critter)) {
         return false;
     }
 
@@ -739,7 +706,7 @@ static void tacticsPlayerFireTiles(std::vector<int>& tiles)
     tiles.clear();
 
     Object* target = aiSmartLastTarget(gDude);
-    if (target != nullptr && !tacticsIsDead(target) && target->elevation == gDude->elevation) {
+    if (target != nullptr && !aiIsDead(target) && target->elevation == gDude->elevation) {
         tacticsAddLine(gDude->tile, target->tile, tiles);
         return;
     }
@@ -788,7 +755,7 @@ bool aiTacticsCompanionMoveEnd(Object* critter, Object* target, int* tilePtr, in
     if (_obj_blocking_at(critter, *tilePtr, critter->elevation) != nullptr) {
         steps = std::min(steps - 1, actionPoints);
     }
-    steps = std::min(steps, tacticsMoveSteps(critter, critter->data.critter.combat.ap));
+    steps = std::min(steps, aiMoveSteps(critter, critter->data.critter.combat.ap));
     if (steps <= 0) {
         return true;
     }
@@ -866,7 +833,7 @@ void aiTacticsCompanionStepOffLine(Object* critter)
         return;
     }
 
-    if (tacticsMoveSteps(critter, critter->data.critter.combat.ap) < 1) {
+    if (aiMoveSteps(critter, critter->data.critter.combat.ap) < 1) {
         return;
     }
 
@@ -922,7 +889,7 @@ int aiTacticsCompanionClearShot(Object* attacker, Object** defenderPtr, HitMode 
     DistanceMode distanceMode = aiGetDistance(attacker);
 
     if (distanceMode != DISTANCE_STAY) {
-        int maxSteps = std::min(tacticsMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
+        int maxSteps = std::min(aiMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
         int keepClose = std::max(objectGetDistanceBetween(attacker, gDude), 5);
 
         std::vector<int> fireTiles;
@@ -1051,7 +1018,7 @@ static int tacticsStepsToPlayer(Object* critter, const std::vector<int>& fireTil
 // action points for the walk and the use.
 static int tacticsHealSteps(Object* critter, int actionPoints, const std::vector<int>& fireTiles, int* tilePtr)
 {
-    if (!tacticsIsActive(critter)
+    if (!aiIsActive(critter)
         || critter->elevation != gDude->elevation
         || critterGetBodyType(critter) != BODY_TYPE_BIPED
         || tacticsHealingItem(critter) == nullptr) {
@@ -1063,7 +1030,7 @@ static int tacticsHealSteps(Object* critter, int actionPoints, const std::vector
         return -1;
     }
 
-    if (tacticsMoveCost(critter, steps) + kUseItemActionPoints > actionPoints) {
+    if (aiMoveCost(critter, steps) + kUseItemActionPoints > actionPoints) {
         return -1;
     }
 
@@ -1117,7 +1084,7 @@ bool aiTacticsHealPlayer(Object* critter)
         }
     }
 
-    if (!tacticsIsActive(critter)
+    if (!aiIsActive(critter)
         || objectGetDistanceBetween(critter, gDude) > 1
         || critter->data.critter.combat.ap < kUseItemActionPoints) {
         return false;

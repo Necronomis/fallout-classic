@@ -20,6 +20,7 @@ extern const AttackType _weapPrefOrderings[BEST_WEAPON_COUNT + 1][ATTACK_TYPE_CO
 int aiContentSetting(const char* key, int defaultValue);
 int _ai_magic_hands(Object* a1, Object* a2, int num);
 int _ai_check_drugs(Object* critter);
+void aiFinishMovement(Object* critter);
 void _ai_run_away(Object* a1, Object* a2);
 int _ai_move_away(Object* a1, Object* a2, int a3);
 bool _ai_find_friend(Object* a1, int a2, int a3);

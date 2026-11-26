@@ -1214,7 +1214,7 @@ int _ai_check_drugs(Object* critter)
     return 0;
 }
 
-static void aiFinishMovement(Object* critter)
+void aiFinishMovement(Object* critter)
 {
     _combat_turn_run();
 

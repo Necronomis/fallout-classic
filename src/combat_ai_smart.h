@@ -32,6 +32,11 @@ enum AiSmartBadToHit {
 bool aiSmartBehavior();
 bool aiLootingCorpses();
 
+bool aiIsDead(Object* critter);
+bool aiIsActive(Object* critter);
+int aiMoveCost(Object* critter, int steps);
+int aiMoveSteps(Object* critter, int actionPoints);
+
 void aiSmartForgetCombat();
 void aiSmartDeleteCritter(Object* critter);
 void aiSmartNoteAttack(Object* attacker, Object* defender);
