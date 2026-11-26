@@ -2223,7 +2223,14 @@ static int aiCoverTileBehindObject(Object* source, Object* target, int radius, i
     };
     std::vector<Cover> covers;
 
+    int sourceColumn = source->tile % HEX_GRID_WIDTH;
     for (int tile = std::max(source->tile - HEX_GRID_WIDTH * (radius + 1), 0); tile < std::min(source->tile + HEX_GRID_WIDTH * (radius + 1), HEX_GRID_SIZE); tile++) {
+        // A step changes the column by one at most, and the distance to a
+        // hex many columns away is slow to count.
+        if (abs(tile % HEX_GRID_WIDTH - sourceColumn) > radius + 1) {
+            continue;
+        }
+
         int distance = tileDistanceBetween(source->tile, tile);
         if (distance > radius + 1) {
             continue;

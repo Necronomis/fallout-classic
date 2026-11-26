@@ -147,9 +147,16 @@ static void tacticsTilesAround(int centre, int radius, std::vector<TacticsTile>&
 {
     tiles.clear();
 
+    int centreColumn = centre % HEX_GRID_WIDTH;
     int first = std::max(centre - HEX_GRID_WIDTH * (radius + 1), 0);
     int last = std::min(centre + HEX_GRID_WIDTH * (radius + 1), HEX_GRID_SIZE);
     for (int tile = first; tile < last; tile++) {
+        // A step changes the column by one at most, and the distance to a
+        // hex many columns away is slow to count.
+        if (abs(tile % HEX_GRID_WIDTH - centreColumn) > radius) {
+            continue;
+        }
+
         int distance = tileDistanceBetween(centre, tile);
         if (distance >= 1 && distance <= radius) {
             tiles.push_back({ distance, tile });
