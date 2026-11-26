@@ -2912,6 +2912,8 @@ void _combat_update_critter_outline_for_los(Object* critter, bool enableOutline)
 // 0x421EFC
 static void _combat_over()
 {
+    interfaceAccuracyReset();
+
     if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
         || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
         for (int index = 0; index < _list_com; index++) {
@@ -3475,6 +3477,7 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                     interfaceRenderActionPoints(-1, -1);
                     interfaceRenderArmorClass(true);
                     _combat_free_move = 0;
+                    interfaceAccuracyReset();
                     return -1;
                 }
             } else {
@@ -3518,6 +3521,7 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
             _combat_turn_obj = nullptr;
             interfaceRenderArmorClass(true);
             _combat_turn_obj = gDude;
+            interfaceAccuracyReset();
         } else {
             Rect rect;
             if (objectDisableOutline(obj, &rect) == 0) {
