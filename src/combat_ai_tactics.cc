@@ -745,13 +745,13 @@ bool aiTacticsCompanionMoveEnd(Object* critter, Object* target, int* tilePtr, in
         return true;
     }
 
-    // As the engine walks it: up to an occupied hex, never onto it, and
-    // then no further than asked.
+    // As the engine walks it: up to an occupied hex, never onto it, and no
+    // further than asked.
     int steps = pathLength;
     if (_obj_blocking_at(critter, *tilePtr, critter->elevation) != nullptr) {
-        steps = std::min(steps - 1, actionPoints);
+        steps--;
     }
-    steps = std::min(steps, aiMoveSteps(critter, critter->data.critter.combat.ap));
+    steps = std::min({ steps, actionPoints, aiMoveSteps(critter, critter->data.critter.combat.ap) });
     if (steps <= 0) {
         return true;
     }
