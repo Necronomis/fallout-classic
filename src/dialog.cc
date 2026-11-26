@@ -562,7 +562,7 @@ int _dialogReply(const char* a1, const char* a2)
 // 0x430F04 dialogOption
 int _dialogOption(const char* a1, const char* a2)
 {
-    if (_dialog[_tods].field_C == -1) {
+    if (_tods == -1 || _dialog[_tods].field_C == -1) {
         return 1;
     }
 
@@ -574,7 +574,7 @@ int _dialogOption(const char* a1, const char* a2)
 // 0x430F38 dialogOptionProc
 int _dialogOptionProc(const char* a1, int a2)
 {
-    if (_dialog[_tods].field_C == -1) {
+    if (_tods == -1 || _dialog[_tods].field_C == -1) {
         return 1;
     }
 
@@ -644,7 +644,7 @@ int dialogGo(int a1)
     if (a1 != -1) {
         int replyIndex = a1 >> 16;
         int line = a1 & 0xFFFF;
-        if (replyIndex >= dialog->field_8) {
+        if (replyIndex < 0 || replyIndex >= dialog->field_8) {
             _endDialog();
             return -1;
         }
@@ -701,10 +701,25 @@ static char* dialogCopyString(const char* string)
     return copy;
 }
 
+// The palette color of a reply or option background. Scripts give the
+// components as numbers from 0 to 1; anything beyond is held to that range.
+static Color dialogGetColor(int r, int g, int b)
+{
+    return _colorTable[std::clamp(b, 0, 31) | (std::clamp(g, 0, 31) << 5) | (std::clamp(r, 0, 31) << 10)];
+}
+
 static TextAlignment dialogGetTextAlignment(int flags)
 {
     TextAlignment textAlignment = static_cast<TextAlignment>(flags & 0x03);
     return textAlignmentIsValid(textAlignment) ? textAlignment : TEXT_ALIGNMENT_LEFT;
+}
+
+// CE: Whether a window |width| wide has room for text in the current font.
+// Scripts set the width and the border; the word wrap cannot break a line
+// narrower than a character.
+static bool dialogWidthFitsText(int width)
+{
+    return width - 2 * gDialogBorderX >= fontGetMonospacedCharacterWidth();
 }
 
 // The number of lines |text| takes in |width| with the current font.
@@ -761,7 +776,14 @@ static int dialogGetInput()
 // 0x42F858
 static int dialogCreateWindow(int x, int y, int width, int height, Color color, char* backgroundFileName)
 {
+    if (width <= 0 || height <= 0) {
+        return -1;
+    }
+
     int win = windowCreate(x, y, width, height, color, WINDOW_TRANSPARENT | WINDOW_MOVE_ON_TOP | WINDOW_USE_DEFAULTS);
+    if (win == -1) {
+        return -1;
+    }
 
     unsigned char* data = nullptr;
     int dataWidth;
@@ -801,6 +823,9 @@ static int dialogCreateReplyWindow(const char* title, const char* text, int yPos
     }
 
     int width = dword_56DB7C != 0 ? dword_56DB7C : screenWidth * 300 / 640;
+    if (text != nullptr && !dialogWidthFitsText(width)) {
+        return -1;
+    }
 
     int titleLines = 0;
     int height = 0;
@@ -836,9 +861,12 @@ static int dialogCreateReplyWindow(const char* title, const char* text, int yPos
     int x = dword_56DB84 != 0 ? dword_56DB84 : std::max(screenWidth / 2 - width / 2, 0);
 
     Color backgroundColor = _replyRGBset
-        ? _colorTable[gDialogReplyColorB | (gDialogReplyColorG << 5) | (gDialogReplyColorR << 10)]
+        ? dialogGetColor(gDialogReplyColorR, gDialogReplyColorG, gDialogReplyColorB)
         : COLOR_DARK_GREY;
     int win = dialogCreateWindow(x, y, width, height, backgroundColor, off_56DB8C);
+    if (win == -1) {
+        return -1;
+    }
 
     if (_replyWinDrawCallback != nullptr) {
         _replyWinDrawCallback(win);
@@ -887,7 +915,7 @@ static int dialogDrawOptions(int win, int firstOption, int width, int height, in
         _fillBuf3x3(data, dataWidth, dataHeight, windowGetBuffer(win), windowGetWidth(win), windowGetHeight(win));
         internal_free_safe(data, __FILE__, __LINE__); // "..\\int\\DIALOG.C", 1072
     } else if (_optionRGBset) {
-        windowFill(win, 0, 0, width, height, _colorTable[gDialogOptionColorB | (gDialogOptionColorG << 5) | (gDialogOptionColorR << 10)]);
+        windowFill(win, 0, 0, width, height, dialogGetColor(gDialogOptionColorR, gDialogOptionColorG, gDialogOptionColorB));
     } else {
         windowFill(win, 0, 0, width, height, COLOR_DARK_GREY);
         windowDrawBorder(win);
@@ -1005,6 +1033,11 @@ static int dialogShowReplyAndOptions(int firstOption)
     for (int index = 0; index < optionCount; index++) {
         STRUCT_56DAE0_FIELD_4_FIELD_C* option = &(reply->field_C[index]);
         windowSetFont(option->field_18);
+        if (!dialogWidthFitsText(width)) {
+            windowSetFont(oldFont);
+            _endReply();
+            return -1;
+        }
         contentHeight += fontGetLineHeight() * dialogCountLines(option->field_0, width - 2 * gDialogBorderX) + gDialogOptionSpacing;
     }
     windowSetFont(oldFont);
@@ -1021,9 +1054,13 @@ static int dialogShowReplyAndOptions(int firstOption)
     ColorWithFlags highlightColor = scriptWindowGetHighlightColor() | scriptWindowGetTextFlags();
 
     Color backgroundColor = _optionRGBset
-        ? _colorTable[gDialogOptionColorB | (gDialogOptionColorG << 5) | (gDialogOptionColorR << 10)]
+        ? dialogGetColor(gDialogOptionColorR, gDialogOptionColorG, gDialogOptionColorB)
         : COLOR_DARK_GREY;
     int win = dialogCreateWindow(x, y, width, height, backgroundColor, off_56DB74);
+    if (win == -1) {
+        _endReply();
+        return -1;
+    }
 
     // A click anywhere in the window comes back as 0x100.
     buttonCreate(win, 0, 0, width, height, -1, -1, -1, 0x100);
@@ -1147,7 +1184,7 @@ static int dialogShowCurrentReply()
 {
     STRUCT_56DAE0* dialog = &(_dialog[_tods]);
     int replyIndex = dialog->field_10;
-    if (replyIndex < 0) {
+    if (replyIndex < 0 || replyIndex >= dialog->field_8) {
         return -1;
     }
 
@@ -1172,6 +1209,12 @@ static int dialogPickOption(int optionIndex)
     STRUCT_56DAE0_FIELD_4_FIELD_C* option = &(reply->field_C[optionIndex]);
 
     if (option->kind == 1) {
+        // CE: The script names the procedure by number; one it does not have
+        // ends the dialog.
+        if (option->proc < 0 || option->proc >= dialog->field_0->procedureCount()) {
+            return 1;
+        }
+
         int replyIndex = dialog->field_10;
         dialog->field_18++;
         programExecuteProcedure(dialog->field_0, option->proc);
