@@ -2045,10 +2045,6 @@ static Object* aiSmartFindTarget(Object* source, int type)
 // unarmed critter is judged with the best weapon of its inventory in hand.
 Object* aiSmartDangerSource(Object* source, int type)
 {
-    if (source == nullptr) {
-        return nullptr;
-    }
-
     Object* weapon = nullptr;
     if (critterGetItem2(source) == nullptr) {
         weapon = aiInventoryWeapon(source, true, false);
