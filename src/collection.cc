@@ -101,6 +101,15 @@ std::string directoryOf(const std::string& path)
     return pos == std::string::npos ? std::string(".") : path.substr(0, pos);
 }
 
+// A write to an engine or a host that has just died must come back as an
+// error; the default action of SIGPIPE ends the writer.
+void ignoreBrokenPipe()
+{
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
+}
+
 // ---------------------------------------------------------------------------
 // Chapter side: talk to the host over stdin/stdout.
 
@@ -590,6 +599,7 @@ bool collectionLoad(const char* iniPath)
 void collectionStartIo()
 {
     if (!gHandoff) return;
+    ignoreBrokenPipe();
     std::thread(readCommands).detach();
 }
 
@@ -699,6 +709,8 @@ void collectionRememberChapter(const std::string& id)
 
 int collectionHostMain()
 {
+    ignoreBrokenPipe();
+
     std::string logPath = joinPath(gRoot, "fallout-classic.log");
     gHostLog = fopen(logPath.c_str(), "w");
     if (gHostLog != nullptr) {
