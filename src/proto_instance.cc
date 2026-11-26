@@ -257,12 +257,6 @@ int objectExamine(Object* critter, Object* target)
     return objectExamineFunc(critter, target, displayMonitorAddMessage);
 }
 
-// Performs examine (reading description) action and passes resulting text
-// to given callback.
-//
-// [critter] is a critter who's performing an action. Can be NULL.
-// [fn] can be called up to three times when [target] is an ammo.
-//
 // SFALL: Prints a description in which line breaks are written out as "\n":
 // the message monitor and the inventory start a new line there, the barter
 // screen, which shows one line, puts a space.
@@ -302,6 +296,12 @@ static void objectExaminePrintDescription(const char* description, void (*fn)(co
     }
 }
 
+// Performs examine (reading description) action and passes resulting text
+// to given callback.
+//
+// [critter] is a critter who's performing an action. Can be NULL.
+// [fn] can be called up to three times when [target] is an ammo.
+//
 // 0x49AD88
 int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* string))
 {

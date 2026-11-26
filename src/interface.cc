@@ -885,12 +885,12 @@ void interfaceBarHide()
     indicatorBarRefresh();
 }
 
-// 0x45EA10 intface_show
 bool interfaceBarIsHidden()
 {
     return gInterfaceBarHidden;
 }
 
+// 0x45EA10 intface_show
 void interfaceBarShow()
 {
     if (gInterfaceBarWindow != -1) {
