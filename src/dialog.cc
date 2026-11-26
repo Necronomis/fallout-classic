@@ -4,7 +4,6 @@
 
 #include <algorithm>
 
-
 #include "color.h"
 #include "datafile.h"
 #include "draw.h"
@@ -598,7 +597,8 @@ int dialogMessage(const char* a1, const char* a2, int timeout)
         while (true) {
             dialogGetInput();
 
-            if (timeout != 0 && (getTicks() - start) / 1000 > static_cast<unsigned int>(timeout)) {
+            if ((timeout != 0 && (getTicks() - start) / 1000 > static_cast<unsigned int>(timeout))
+                || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
                 timedOut = true;
                 break;
             }
@@ -664,15 +664,22 @@ int dialogGo(int a1)
     // now, which the flag set around the wait would put off.
     int childCallFlag = program->flags & PROGRAM_FLAG_CHILD_CALL;
     program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
+
+    // An option's procedure may run a dialog of its own inside this one.
+    Program* outerWaitingProgram = gDialogWaitingProgram;
+    int outerWaitingInstructionPointer = gDialogWaitingInstructionPointer;
     gDialogWaitingProgram = program;
     gDialogWaitingInstructionPointer = program->instructionPointer;
 
+    int level = _tods;
     int rc = dialogRun();
 
-    gDialogWaitingProgram = nullptr;
+    gDialogWaitingProgram = outerWaitingProgram;
+    gDialogWaitingInstructionPointer = outerWaitingInstructionPointer;
     program->flags |= childCallFlag;
 
-    if (_endDialog() != 0) {
+    // A procedure run while the dialog waited may have ended it already.
+    if (_tods < level || _endDialog() != 0) {
         rc = -1;
     }
 
@@ -989,6 +996,20 @@ static void dialogDrawOption(int win, STRUCT_56DAE0_FIELD_4_FIELD_C* option, int
         1);
 }
 
+// CE: The reply on screen, looked up again after every wait: a procedure run
+// meanwhile may have added replies or options (which moves them in memory) or
+// ended the dialog. nullptr when it is no longer the reply that was shown. A
+// dialog started on top of this one leaves it as it is.
+static STRUCT_56DAE0_FIELD_4* dialogGetShownReply(int level, int replyIndex, int optionCount)
+{
+    if (_tods < level || replyIndex >= _dialog[level].field_8) {
+        return nullptr;
+    }
+
+    STRUCT_56DAE0_FIELD_4* reply = &(_dialog[level].field_4[replyIndex]);
+    return reply->field_14 == optionCount ? reply : nullptr;
+}
+
 // Shows the current reply. A reply with one option or none waits for a click
 // on it; one with more lists them and waits until one is picked or the
 // dialog is left (Escape). Returns the option picked, or -1.
@@ -996,7 +1017,8 @@ static void dialogDrawOption(int win, STRUCT_56DAE0_FIELD_4_FIELD_C* option, int
 // 0x430268
 static int dialogShowReplyAndOptions(int firstOption)
 {
-    STRUCT_56DAE0* dialog = &(_dialog[_tods]);
+    int level = _tods;
+    STRUCT_56DAE0* dialog = &(_dialog[level]);
     int replyIndex = dialog->field_10;
     STRUCT_56DAE0_FIELD_4* reply = &(dialog->field_4[replyIndex]);
     int optionCount = reply->field_14;
@@ -1008,13 +1030,18 @@ static int dialogShowReplyAndOptions(int firstOption)
     if (optionCount <= 1) {
         do {
             dialogGetInput();
-        } while (_exitDialog == 0 && !_abortReply(1));
+        } while (_exitDialog == 0 && !_abortReply(1) && _game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE);
 
         while (dialogGetInput() != -1) {
         }
 
         _endReply();
         _exitDialog = 0;
+
+        reply = dialogGetShownReply(level, replyIndex, optionCount);
+        if (reply == nullptr || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+            return -1;
+        }
 
         if (optionCount != 0) {
             reply->field_10 = _topDialogLine;
@@ -1076,7 +1103,13 @@ static int dialogShowReplyAndOptions(int firstOption)
     bool left = false;
     while (true) {
         int keyCode = dialogGetInput();
-        if (_exitDialog != 0 || keyCode == KEY_ESCAPE) {
+        if (_exitDialog != 0 || keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+            left = true;
+            break;
+        }
+
+        reply = dialogGetShownReply(level, replyIndex, optionCount);
+        if (reply == nullptr) {
             left = true;
             break;
         }
@@ -1171,12 +1204,16 @@ static int dialogShowReplyAndOptions(int firstOption)
     _endReply();
     windowDestroy(win);
     _exitDialog = 0;
-    reply->field_10 = _topDialogLine;
+
+    reply = dialogGetShownReply(level, replyIndex, optionCount);
+    if (reply != nullptr) {
+        reply->field_10 = _topDialogLine;
+    }
 
     while (dialogGetInput() != -1) {
     }
 
-    return picked;
+    return reply != nullptr ? picked : -1;
 }
 
 // 0x430A94
