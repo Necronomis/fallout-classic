@@ -117,11 +117,6 @@ int sfallMemoryFireDeathWeaponPid()
     return gFireDeathWeaponPid;
 }
 
-bool sfallMemoryIsMapped(unsigned int address, int size)
-{
-    return resolve(address, size) != nullptr;
-}
-
 bool sfallMemoryRead(unsigned int address, int size, int* valuePtr)
 {
     for (const Variable& variable : kVariables) {
