@@ -2093,6 +2093,7 @@ void combatReset()
 
     // SFALL
     criticalsReset();
+    gBurstModScripted = false;
     combat_reset_hit_location_penalty();
 }
 
@@ -6481,6 +6482,10 @@ void _combat_delete_critter(Object* obj)
     if (!isInCombat()) {
         return;
     }
+
+    // Also for a critter made after the fight began, which is not in the
+    // list below but can have attacked or been attacked.
+    aiSmartDeleteCritter(obj);
 
     if (_list_total == 0) {
         return;

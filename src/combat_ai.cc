@@ -1214,7 +1214,7 @@ int _ai_check_drugs(Object* critter)
     return 0;
 }
 
-static void aiFinishMovement(Object* critter)
+void aiFinishMovement(Object* critter)
 {
     _combat_turn_run();
 
@@ -2692,6 +2692,8 @@ int _ai_move_steps_closer(Object* critter, Object* target, int actionPoints, boo
 
             if (clearPath) {
                 _moveBlockObj = aiSmartClearMovePath(critter, target, _moveBlockObj);
+                // A friend that stepped aside did so in the sequence begun
+                // above; a sequence still open makes this a no-op.
                 reg_anim_begin(ANIMATION_REQUEST_RESERVED);
             }
 
@@ -4233,8 +4235,6 @@ void _combatai_notify_friends(Object* a1)
 // 0x42BD28
 void _combatai_delete_critter(Object* obj)
 {
-    aiSmartDeleteCritter(obj);
-
     // TODO: Check entire function.
     for (int i = 0; i < _curr_crit_num; i++) {
         if (obj == _curr_crit_list[i]) {

@@ -6,7 +6,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "actions.h"
 #include "animation.h"
 #include "art.h"
 #include "combat.h"
@@ -18,9 +17,9 @@
 #include "game_sound.h"
 #include "inventory.h"
 #include "item.h"
+#include "map_defs.h"
 #include "object.h"
 #include "party_member.h"
-#include "proto.h"
 #include "random.h"
 #include "settings.h"
 #include "sfall_script_hooks.h"
@@ -157,29 +156,42 @@ static Object* aiLastAttacker(Object* critter)
     return it != gLastAttackers.end() ? it->second : nullptr;
 }
 
-static Object* aiLastTarget(Object* critter)
+Object* aiSmartLastTarget(Object* critter)
 {
     auto it = gLastTargets.find(critter);
     return it != gLastTargets.end() ? it->second : nullptr;
 }
 
-Object* aiSmartLastTarget(Object* critter)
-{
-    return aiLastTarget(critter);
-}
-
-static bool aiIsDead(Object* critter)
+bool aiIsDead(Object* critter)
 {
     return (critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE;
 }
 
-static bool aiIsActive(Object* critter)
+bool aiIsActive(Object* critter)
 {
     return (critter->data.critter.combat.results & (DAM_DEAD | DAM_KNOCKED_OUT | DAM_LOSE_TURN)) == DAM_NONE;
 }
 
-// Action points left after walking [distance] hexes, with crippled legs
+// Action points [critter] pays to walk [steps] hexes, with crippled legs
 // counted.
+int aiMoveCost(Object* critter, int steps)
+{
+    Dam results = critter->data.critter.combat.results;
+    if ((results & DAM_CRIP_LEG_LEFT) != DAM_NONE && (results & DAM_CRIP_LEG_RIGHT) != DAM_NONE) {
+        return steps * 8;
+    } else if ((results & DAM_CRIP_LEG_ANY) != DAM_NONE) {
+        return steps * 4;
+    }
+    return steps;
+}
+
+// Hexes [critter] can walk with [actionPoints].
+int aiMoveSteps(Object* critter, int actionPoints)
+{
+    return actionPoints > 0 ? actionPoints / aiMoveCost(critter, 1) : 0;
+}
+
+// Action points left after walking [distance] hexes.
 static int aiApAfterMove(Object* critter, int distance)
 {
     int actionPoints = critter->data.critter.combat.ap;
@@ -187,27 +199,13 @@ static int aiApAfterMove(Object* critter, int distance)
         return actionPoints;
     }
 
-    Dam results = critter->data.critter.combat.results;
-    if ((results & DAM_CRIP_LEG_LEFT) != DAM_NONE && (results & DAM_CRIP_LEG_RIGHT) != DAM_NONE) {
-        distance *= 8;
-    } else if ((results & DAM_CRIP_LEG_ANY) != DAM_NONE) {
-        distance *= 4;
-    }
-
-    return std::max(actionPoints - distance, 0);
+    return std::max(actionPoints - aiMoveCost(critter, distance), 0);
 }
 
 // Hexes the critter can walk with its action points.
 static int aiMoveAp(Object* critter)
 {
-    int actionPoints = critter->data.critter.combat.ap;
-    Dam results = critter->data.critter.combat.results;
-    if ((results & DAM_CRIP_LEG_LEFT) != DAM_NONE && (results & DAM_CRIP_LEG_RIGHT) != DAM_NONE) {
-        return actionPoints / 8;
-    } else if ((results & DAM_CRIP_LEG_ANY) != DAM_NONE) {
-        return actionPoints / 4;
-    }
-    return actionPoints;
+    return aiMoveSteps(critter, critter->data.critter.combat.ap);
 }
 
 // Action points [critter] pays to use [weapon] in [hitMode], whether or not
@@ -283,9 +281,10 @@ static int aiCritterHasAmmo(Object* critter, Object* weapon)
     return ammo != nullptr ? ammoGetQuantity(ammo) : 0;
 }
 
-// Whether there is ammo for [weapon] in it, on the critter, in a corpse or on
-// the ground near by.
-static bool aiCheckAmmo(Object* weapon, Object* critter)
+// sfall-E: `ai_search_environ_hook_weapon` (0x429CF2). A weapon with an empty
+// magazine is worth picking up only with ammo for it on the critter, in a
+// corpse or on the ground near by.
+bool aiSmartWeaponHasAmmoAround(Object* weapon, Object* critter)
 {
     if (ammoGetQuantity(weapon) > 0 || !aiWeaponTakesAmmo(weapon)) {
         return true;
@@ -304,13 +303,6 @@ static bool aiCheckAmmo(Object* weapon, Object* critter)
     return ammo != nullptr;
 }
 
-// sfall-E: `ai_search_environ_hook_weapon` (0x429CF2). A weapon with an empty
-// magazine and no ammo for it anywhere is not worth picking up.
-bool aiSmartWeaponHasAmmoAround(Object* weapon, Object* critter)
-{
-    return aiCheckAmmo(weapon, critter);
-}
-
 // The nearest critter of another team that is after one of [source]'s team.
 static Object* aiNearestEnemy(Object* source)
 {
@@ -319,15 +311,6 @@ static Object* aiNearestEnemy(Object* source)
         return enemy;
     }
     return nullptr;
-}
-
-static void aiAfterMove(Object* critter)
-{
-    _combat_turn_run();
-
-    if (!aiIsActive(critter)) {
-        critter->data.critter.combat.ap = 0;
-    }
 }
 
 static int aiMoveToTile(Object* critter, int tile, int distance)
@@ -341,7 +324,7 @@ static int aiMoveToTile(Object* critter, int tile, int distance)
     animationRegisterMoveToTile(critter, tile, critter->elevation, distance, -1);
     int rc = reg_anim_end();
     if (rc == 0) {
-        aiAfterMove(critter);
+        aiFinishMovement(critter);
     }
     return rc;
 }
@@ -357,7 +340,7 @@ static int aiRunToTile(Object* critter, int tile, int distance)
     animationRegisterRunToTile(critter, tile, critter->elevation, distance, -1);
     int rc = reg_anim_end();
     if (rc == 0) {
-        aiAfterMove(critter);
+        aiFinishMovement(critter);
     }
     return rc;
 }
@@ -518,8 +501,6 @@ static Object* aiPathBlockingAt(Object* excludeObj, int tile, MapElevation eleva
 {
     return objectBlockingAtExcept(excludeObj, tile, elevation, aiIgnoreCritters);
 }
-
-// --- weapons and items ---
 
 static int aiWeaponScore(Object* weapon, AiPacket* ai, int* orderPtr)
 {
@@ -799,7 +780,7 @@ static Object* aiSearchInventoryItemType(Object* source, ItemType itemType, Obje
                 continue;
             }
 
-            if (aiWeaponTakesAmmo(item) && !aiCheckAmmo(item, source) && !weaponHasAmmoForAttack(item, HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
+            if (aiWeaponTakesAmmo(item) && !aiSmartWeaponHasAmmoAround(item, source) && !weaponHasAmmoForAttack(item, HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
                 continue;
             }
             break;
@@ -1111,7 +1092,7 @@ static Object* aiSearchBestWeaponInCorpses(Object* source, Object* groundItem, O
                 continue;
             }
 
-            if (aiWeaponTakesAmmo(candidate) && !aiCheckAmmo(candidate, source) && !weaponHasAmmoForAttack(candidate, HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
+            if (aiWeaponTakesAmmo(candidate) && !aiSmartWeaponHasAmmoAround(candidate, source) && !weaponHasAmmoForAttack(candidate, HIT_MODE_RIGHT_WEAPON_PRIMARY)) {
                 continue;
             }
 
@@ -1173,7 +1154,7 @@ static Object* aiSearchBestWeaponOnGround(Object* source, Object* item, Object* 
 
             if (_ai_can_use_weapon(source, candidate, HIT_MODE_RIGHT_WEAPON_PRIMARY)
                 && (!aiWeaponTakesAmmo(candidate)
-                    || (aiCheckAmmo(candidate, source) && weaponHasAmmoForAttack(candidate, HIT_MODE_RIGHT_WEAPON_PRIMARY)))) {
+                    || (aiSmartWeaponHasAmmoAround(candidate, source) && weaponHasAmmoForAttack(candidate, HIT_MODE_RIGHT_WEAPON_PRIMARY)))) {
                 if (_ai_best_weapon(source, item, candidate, target) == candidate) {
                     item = candidate;
                     *distancePtr = pathLength;
@@ -1313,8 +1294,6 @@ static HitMode aiSearchBestWeaponOnBeginAttack(Object* source, Object* target, O
 
     return hitMode;
 }
-
-// --- the attack ---
 
 // sfall-E: `AICombat::combat_check_bad_shot`. The original check in another
 // order: no ammo comes before out of range, out of range before not enough
@@ -1749,8 +1728,6 @@ bool aiSmartCalledShotUpClose(Object* attacker, Object* defender, int calledFreq
     return randomBetween(1, 2) == 1;
 }
 
-// --- targets ---
-
 // sfall-E: `RevertTarget`. With no target found, or a worse one, the
 // attacker takes the one remembered by the search, or the one it had.
 static Object* aiRevertTarget(Object* source, Object* target)
@@ -2068,10 +2045,6 @@ static Object* aiSmartFindTarget(Object* source, int type)
 // unarmed critter is judged with the best weapon of its inventory in hand.
 Object* aiSmartDangerSource(Object* source, int type)
 {
-    if (source == nullptr) {
-        return nullptr;
-    }
-
     Object* weapon = nullptr;
     if (critterGetItem2(source) == nullptr) {
         weapon = aiInventoryWeapon(source, true, false);
@@ -2088,8 +2061,6 @@ Object* aiSmartDangerSource(Object* source, int type)
 
     return target;
 }
-
-// --- the turn ---
 
 // Whether anybody still fighting is after one of [source]'s team.
 static bool aiEnemiesAreAfterTeam(Object* source)
@@ -2252,7 +2223,14 @@ static int aiCoverTileBehindObject(Object* source, Object* target, int radius, i
     };
     std::vector<Cover> covers;
 
-    for (int tile = std::max(source->tile - 200 * (radius + 1), 0); tile < std::min(source->tile + 200 * (radius + 1), 40000); tile++) {
+    int sourceColumn = source->tile % HEX_GRID_WIDTH;
+    for (int tile = std::max(source->tile - HEX_GRID_WIDTH * (radius + 1), 0); tile < std::min(source->tile + HEX_GRID_WIDTH * (radius + 1), HEX_GRID_SIZE); tile++) {
+        // A step changes the column by one at most, and the distance to a
+        // hex many columns away is slow to count.
+        if (abs(tile % HEX_GRID_WIDTH - sourceColumn) > radius + 1) {
+            continue;
+        }
+
         int distance = tileDistanceBetween(source->tile, tile);
         if (distance > radius + 1) {
             continue;
@@ -2484,7 +2462,7 @@ static void aiDistancePrefBeforeAttack(Object* source, Object* target)
         }
     } else if (ai->distance == DISTANCE_SNIPE) {
         int distance = objectGetDistanceBetween(source, target);
-        if (distance < 10 && aiLastTarget(target) == source) {
+        if (distance < 10 && aiSmartLastTarget(target) == source) {
             // Back to ten hexes from a stronger target that attacks it,
             // unless the action points left after shooting will do that.
             bool move = _combatai_rating(source) + 10 < _combatai_rating(target);
@@ -2868,8 +2846,6 @@ void aiSmartCombatAi(Object* critter, Object* target)
 
     aiSmartTurn(critter, target);
 }
-
-// --- clearing the way ---
 
 static bool aiIgnoreWalkThruCritters(Object* object)
 {
