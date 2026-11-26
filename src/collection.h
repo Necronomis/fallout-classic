@@ -11,8 +11,8 @@ namespace fallout {
 // over between two black windows, so the player never sees the desktop.
 //
 //   host:     "Fallout Classic.exe" next to collection.ini (or --host <ini>)
-//   chapter:  <chapter dir>/fallout2-ce.exe --handoff
-//   title:    <title dir>/fallout2-ce.exe --handoff --title <ini>
+//   chapter:  <chapter dir>/fallout2-ce.exe --handoff --collection <ini>
+//   title:    <title dir>/fallout2-ce.exe --handoff --collection <ini> --title
 //
 // Protocol, one line per message, prefixed with "@@FC " because the engine's
 // own debug output may share stdout:
@@ -27,7 +27,8 @@ struct CollectionChapter {
     std::string dir; // relative to the collection root
 };
 
-// Reads --host/--handoff/--title. Call before anything else in main().
+// Reads --host/--collection/--handoff/--title and loads collection.ini. Call
+// before anything else in main().
 void collectionParseCommandLine(int argc, char** argv);
 
 bool collectionIsHost();
@@ -55,11 +56,8 @@ bool collectionSwitchTo(const std::string& id);
 // Title screen: ends the whole session.
 void collectionQuit();
 
-// Collection data, loaded from collection.ini (title and host only).
-bool collectionLoad(const char* iniPath);
+// The chapters listed in collection.ini.
 const std::vector<CollectionChapter>& collectionChapters();
-const std::string& collectionRoot();
-std::string collectionPath(const std::string& relative);
 
 // The chapter picked last time, kept in "Fallout Classic.ini" at the root.
 std::string collectionLastChapter();

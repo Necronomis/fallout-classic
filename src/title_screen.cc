@@ -9,7 +9,6 @@
 #include "collection.h"
 #include "color.h"
 #include "draw.h"
-#include "game.h"
 #include "game_sound.h"
 #include "input.h"
 #include "kb.h"
@@ -106,14 +105,12 @@ std::vector<std::string> wrap(const std::string& text, int font, int maxWidth)
     return lines;
 }
 
-void draw(std::vector<Row>& rows, int selected, int pressed)
+void draw(const std::vector<Row>& rows, int selected, int pressed)
 {
     memcpy(gBuffer, gBackground.data(), gBackground.size());
 
     const Row& current = rows[selected];
-    if (current.preview.isLocked()) {
-        blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
-    }
+    blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
 
     if (!current.id.empty()) {
         int y = gOriginY + kPreviewY + kPreviewHeight + 16;
@@ -250,9 +247,7 @@ void titleScreenRun()
         } else if (collectionHostGone()) {
             // Nothing can be started without the host.
             break;
-        } else if (key == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            // Escape, or the window was closed.
-            _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+        } else if (key == KEY_ESCAPE) {
             chosen = static_cast<int>(rows.size()) - 1;
         }
 

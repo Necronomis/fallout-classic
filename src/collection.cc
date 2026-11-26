@@ -112,7 +112,6 @@ void ignoreBrokenPipe()
 #endif
 }
 
-// ---------------------------------------------------------------------------
 // Chapter side: talk to the host over stdin/stdout.
 
 // Leaves at once. The next chapter's window is already on top, nothing is in
@@ -231,7 +230,6 @@ int showLoadingCard(const std::string& id)
     return win;
 }
 
-// ---------------------------------------------------------------------------
 // Host side: one engine process at a time, plus the next one while it loads.
 
 FILE* gHostLog = nullptr;
@@ -517,67 +515,8 @@ bool waitReady(Child& child, int timeoutMs)
     return false;
 }
 
-// Starts an engine and waits until it has loaded. An engine that does not get
-// that far is ended here: one left running would keep its pipe open, and the
-// host would wait on it for good.
-std::unique_ptr<Child> startEngine(const std::string& id)
-{
-    std::unique_ptr<Child> child = spawnEngine(id);
-    if (child != nullptr && !waitReady(*child, kReadyTimeoutMs)) {
-        child->kill();
-        child = nullptr;
-    }
-    if (child == nullptr) hostLog("could not start %s", id.c_str());
-    return child;
-}
-
-} // namespace
-
-// ---------------------------------------------------------------------------
-
-void collectionParseCommandLine(int argc, char** argv)
-{
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
-            gHost = true;
-            gIniPath = argv[++i];
-        } else if (strcmp(argv[i], "--collection") == 0 && i + 1 < argc) {
-            gIniPath = argv[++i];
-        } else if (strcmp(argv[i], "--handoff") == 0) {
-            gHandoff = true;
-        } else if (strcmp(argv[i], "--title") == 0) {
-            gTitle = true;
-        }
-    }
-
-    // Double-clicked (or started by Steam) with collection.ini next to the exe:
-    // this is the host.
-    if (!gHost && !gHandoff && argc >= 1) {
-        std::string candidate = joinPath(directoryOf(argv[0]), "collection.ini");
-        FILE* stream = fopen(candidate.c_str(), "rb");
-        if (stream != nullptr) {
-            fclose(stream);
-            gHost = true;
-            gIniPath = candidate;
-        }
-    }
-
-    if (!gIniPath.empty()) {
-        // Children change directory, so everything is absolute from here on.
-        gIniPath = absolutePath(gIniPath);
-        collectionLoad(gIniPath.c_str());
-    }
-}
-
-bool collectionIsHost() { return gHost; }
-bool collectionIsHandoff() { return gHandoff; }
-bool collectionIsTitle() { return gTitle; }
-bool collectionHostGone() { return gHandoff && gHostGone; }
-const std::vector<CollectionChapter>& collectionChapters() { return gChapters; }
-const std::string& collectionRoot() { return gRoot; }
-std::string collectionPath(const std::string& relative) { return joinPath(gRoot, relative); }
-
-bool collectionLoad(const char* iniPath)
+// Reads the chapter list and the folder layout from collection.ini.
+bool loadCollection(const char* iniPath)
 {
     Config config;
     if (!configInit(&config)) return false;
@@ -618,6 +557,62 @@ bool collectionLoad(const char* iniPath)
     configFree(&config);
     return true;
 }
+
+// Starts an engine and waits until it has loaded. An engine that does not get
+// that far is ended here: one left running would keep its pipe open, and the
+// host would wait on it for good.
+std::unique_ptr<Child> startEngine(const std::string& id)
+{
+    std::unique_ptr<Child> child = spawnEngine(id);
+    if (child != nullptr && !waitReady(*child, kReadyTimeoutMs)) {
+        child->kill();
+        child = nullptr;
+    }
+    if (child == nullptr) hostLog("could not start %s", id.c_str());
+    return child;
+}
+
+} // namespace
+
+void collectionParseCommandLine(int argc, char** argv)
+{
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
+            gHost = true;
+            gIniPath = argv[++i];
+        } else if (strcmp(argv[i], "--collection") == 0 && i + 1 < argc) {
+            gIniPath = argv[++i];
+        } else if (strcmp(argv[i], "--handoff") == 0) {
+            gHandoff = true;
+        } else if (strcmp(argv[i], "--title") == 0) {
+            gTitle = true;
+        }
+    }
+
+    // Double-clicked (or started by Steam) with collection.ini next to the exe:
+    // this is the host.
+    if (!gHost && !gHandoff && argc >= 1) {
+        std::string candidate = joinPath(directoryOf(argv[0]), "collection.ini");
+        FILE* stream = fopen(candidate.c_str(), "rb");
+        if (stream != nullptr) {
+            fclose(stream);
+            gHost = true;
+            gIniPath = candidate;
+        }
+    }
+
+    if (!gIniPath.empty()) {
+        // Children change directory, so everything is absolute from here on.
+        gIniPath = absolutePath(gIniPath);
+        loadCollection(gIniPath.c_str());
+    }
+}
+
+bool collectionIsHost() { return gHost; }
+bool collectionIsHandoff() { return gHandoff; }
+bool collectionIsTitle() { return gTitle; }
+bool collectionHostGone() { return gHandoff && gHostGone; }
+const std::vector<CollectionChapter>& collectionChapters() { return gChapters; }
 
 void collectionStartIo()
 {
@@ -706,7 +701,7 @@ void collectionQuit()
     sendLine("QUIT");
 }
 
-// "Fallout Classic.ini" holds one line, last=<id>, as the old launcher wrote it.
+// "Fallout Classic.ini" holds one line, last=<id>.
 std::string collectionLastChapter()
 {
     FILE* stream = fopen(joinPath(gRoot, "Fallout Classic.ini").c_str(), "rb");
