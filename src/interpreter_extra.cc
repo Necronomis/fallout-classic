@@ -3394,10 +3394,16 @@ static void opMetarule(Program* program)
     case METARULE_FIRST_RUN:
         result = (gMapHeader.flags & MAP_HEADER_SAVED) == MAP_HEADER_NONE;
         break;
-    case METARULE_ELEVATOR:
-        scriptsRequestElevator(scriptGetSelf(program), param.integerValue);
+    case METARULE_ELEVATOR: {
+        Object* self = scriptGetSelf(program);
+        if (self != nullptr) {
+            scriptsRequestElevator(self, param.integerValue);
+        } else {
+            scriptPredefinedError(program, "metarule", SCRIPT_ERROR_OBJECT_IS_NULL);
+        }
         result = 0;
         break;
+    }
     case METARULE_PARTY_COUNT:
         result = _getPartyMemberCount();
         break;
@@ -4245,6 +4251,11 @@ static void _op_inven_unwield(Program* program)
     Hand hand;
 
     obj = scriptGetSelf(program);
+    if (obj == nullptr) {
+        scriptPredefinedError(program, "inven_unwield", SCRIPT_ERROR_OBJECT_IS_NULL);
+        return;
+    }
+
     hand = HAND_RIGHT;
 
     if (obj == gDude && interfaceGetCurrentHand() == HAND_LEFT) {

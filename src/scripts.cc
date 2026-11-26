@@ -2675,7 +2675,14 @@ int scriptGetScript(int sid, Script** scriptPtr)
         return -1;
     }
 
-    ScriptList* scriptList = &(gScriptLists[scriptTypeFromSid(sid)]);
+    // CE: A sid that names no script list (a stale or written-over one) finds
+    // nothing instead of reading past the lists.
+    ScriptType scriptType = scriptTypeFromSid(sid);
+    if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
+        return -1;
+    }
+
+    ScriptList* scriptList = &(gScriptLists[scriptType]);
     ScriptListExtent* scriptListExtent = scriptList->head;
 
     while (scriptListExtent != nullptr) {
@@ -3302,6 +3309,12 @@ void scriptsExecMapExitProc()
 static int scriptsGetMessageList(int messageListId, MessageList** messageListPtr)
 {
     if (messageListId == -1) {
+        return -1;
+    }
+
+    // CE: message_str(0, n) and other numbers no script has would read past
+    // the lists.
+    if (messageListId < 1 || messageListId > SCRIPT_DIALOG_MESSAGE_LIST_CAPACITY) {
         return -1;
     }
 
