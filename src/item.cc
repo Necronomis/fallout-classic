@@ -3616,7 +3616,7 @@ static int drugGetAddictionGvarByProtoId(const ProtoId& drugProtoId)
     // SFALL: DrugsFile.
     for (const auto& customDrug : gCustomDrugs) {
         if (ProtoId(customDrug.drugPid) == drugProtoId) {
-            if (customDrug.gvar > 0) {
+            if (customDrug.gvar > 0 && globalVariableIsValid(customDrug.gvar)) {
                 return customDrug.gvar;
             }
             break;
@@ -3626,7 +3626,8 @@ static int drugGetAddictionGvarByProtoId(const ProtoId& drugProtoId)
     for (int index = 0; index < ADDICTION_COUNT; index++) {
         DrugDescription* drugDescription = &(gDrugDescriptions[index]);
         if (ProtoId(drugDescription->drugPid) == drugProtoId) {
-            return drugDescription->gvar;
+            // The table can come from [items] drugs.
+            return globalVariableIsValid(drugDescription->gvar) ? drugDescription->gvar : -1;
         }
     }
 
@@ -3670,7 +3671,7 @@ static bool dudeIsAddicted(const ProtoId& drugProtoId)
     for (int index = 0; index < ADDICTION_COUNT; index++) {
         DrugDescription* drugDescription = &(gDrugDescriptions[index]);
         if (!drugProtoId.valid() || drugProtoId == ProtoId(drugDescription->drugPid)) {
-            if (gGameGlobalVars[drugDescription->gvar] != 0) {
+            if (globalVariableIsValid(drugDescription->gvar) && gGameGlobalVars[drugDescription->gvar] != 0) {
                 return true;
             } else if (drugProtoId.valid()) {
                 return false;
