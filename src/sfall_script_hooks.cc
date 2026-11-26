@@ -325,11 +325,21 @@ bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* 
     return hook.getReturnValueAt(0).asInt() == -1;
 }
 
+// What the last run of HOOK_TARGETOBJECT answered (sfall's targetRet): 0 for
+// the object the engine found, -1 for no target, or an object.
+static bool gTargetObjectReturnRefuses = false;
+static Object* gTargetObjectReturnObject = nullptr;
+static bool gTargetObjectHasReturn = false;
+
 static void scriptHooksClear()
 {
     for (auto& hooks : scriptHooks) {
         hooks.clear();
     }
+
+    gTargetObjectReturnRefuses = false;
+    gTargetObjectReturnObject = nullptr;
+    gTargetObjectHasReturn = false;
 }
 
 bool scriptHooksInit()
@@ -1452,11 +1462,14 @@ bool scriptHooks_CanUseWeapon(bool result, Object* critter, Object* weapon, HitM
 */
 Object* scriptHooks_TargetObject(bool attacking, bool isValid, Object* object)
 {
-    // What the last run answered (sfall's targetRet): 0 for the object the
-    // engine found, -1 for no target, or an object.
-    static bool lastReturnRefuses = false;
-    static Object* lastReturnObject = nullptr;
-    static bool hasLastReturn = false;
+    bool& lastReturnRefuses = gTargetObjectReturnRefuses;
+    Object*& lastReturnObject = gTargetObjectReturnObject;
+    bool& hasLastReturn = gTargetObjectHasReturn;
+
+    // The object answered while hovering may be gone by the click.
+    if (objectIsDestroyed(lastReturnObject)) {
+        lastReturnObject = nullptr;
+    }
 
     // SFALL: gmouse_handle_event_hook. An answer given while hovering stands
     // for the click.
