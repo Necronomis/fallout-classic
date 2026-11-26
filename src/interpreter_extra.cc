@@ -1585,7 +1585,7 @@ static void opPickup(Program* program)
     }
 
     Object* self = nullptr;
-    if (context.overrideSelf != nullptr) {
+    if (context.overridden) {
         self = context.overrideSelf;
     } else if (context.kind == ScriptContextKind::NormalScript) {
         self = context.script->target;
@@ -1616,7 +1616,7 @@ static void opDrop(Program* program)
     }
 
     Object* self = nullptr;
-    if (context.overrideSelf != nullptr) {
+    if (context.overridden) {
         self = context.overrideSelf;
     } else if (context.kind == ScriptContextKind::NormalScript) {
         self = context.script->target;
@@ -1776,7 +1776,7 @@ static void opUseObject(Program* program)
 
     Object* self = scriptContextGetSelf(program, context);
     Object* actor = self;
-    if (context.overrideSelf == nullptr && context.kind == ScriptContextKind::NormalScript) {
+    if (!context.overridden && context.kind == ScriptContextKind::NormalScript) {
         actor = context.script->target;
     }
 

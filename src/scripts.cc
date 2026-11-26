@@ -127,6 +127,8 @@ static bool gSpatialsEnabled = true;
 static ScriptList gScriptLists[SCRIPT_TYPE_COUNT];
 
 struct ScriptSelfOverride {
+    // nullptr once the object has been destroyed: the lookups it has left
+    // then see no self at all.
     Object* object = nullptr;
     int consumeCount = 1;
 };
@@ -918,13 +920,14 @@ bool scriptContextLookUp(Program* program, ScriptContextRef* out, int lookups)
     }
 
     out->kind = ScriptContextKind::NormalScript;
+    out->overridden = true;
     out->overrideSelf = overrideSelf;
 
     auto it = detachedScriptContexts.find(program);
     out->detached = it != detachedScriptContexts.end() ? &(it->second) : nullptr;
 
     Script* script;
-    if (overrideSelf->sid != -1 && scriptGetScript(overrideSelf->sid, &script) != -1) {
+    if (overrideSelf != nullptr && overrideSelf->sid != -1 && scriptGetScript(overrideSelf->sid, &script) != -1) {
         out->script = script;
     } else {
         gSelfOverrideScript.sid = -1;
@@ -938,7 +941,7 @@ bool scriptContextLookUp(Program* program, ScriptContextRef* out, int lookups)
 
 Object* scriptContextGetSelf(Program* program, const ScriptContextRef& context)
 {
-    if (context.overrideSelf != nullptr) {
+    if (context.overridden) {
         return context.overrideSelf;
     }
 
@@ -960,6 +963,13 @@ bool scriptContextSetOverrideSelf(Program* program, Object* object)
         return true;
     }
 
+    // A pointer the script kept to an object destroyed since: the next lookup
+    // sees no self rather than the dead object.
+    if (objectIsDestroyed(object)) {
+        debugPrint("\nset_self: %s: the object has been destroyed", program->name);
+        object = nullptr;
+    }
+
     auto it = scriptSelfOverrides.find(program);
     if (it != scriptSelfOverrides.end()) {
         if (it->second.object == object) {
@@ -975,6 +985,21 @@ bool scriptContextSetOverrideSelf(Program* program, Object* object)
     return true;
 }
 
+void scriptsForgetObject(Object* object)
+{
+    for (auto& entry : scriptSelfOverrides) {
+        if (entry.second.object == object) {
+            entry.second.object = nullptr;
+        }
+    }
+
+    // dialogue_system_enter asks for the dialogue now and the game enters it
+    // on its next turn of the loop, with whatever the speaker is by then.
+    if (gGameDialogSpeaker == object && gameGetState() == GameState::DialogRequested) {
+        gGameDialogSpeaker = nullptr;
+    }
+}
+
 static bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPtr)
 {
     if (program == nullptr) {
@@ -982,7 +1007,7 @@ static bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPt
     }
 
     auto it = scriptSelfOverrides.find(program);
-    if (it == scriptSelfOverrides.end() || it->second.object == nullptr) {
+    if (it == scriptSelfOverrides.end()) {
         return false;
     }
 

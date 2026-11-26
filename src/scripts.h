@@ -255,8 +255,10 @@ struct ScriptContextRef {
     ScriptContextKind kind;
     Script* script = nullptr;
     DetachedScriptContext* detached = nullptr;
-    // The set_self object this lookup took; |script| is then its script, or a
-    // stand-in with sid -1 whose self and target are this object.
+    // Whether this lookup took a set_self count, and its object (nullptr if
+    // destroyed); |script| is then the object's script, or a stand-in with
+    // sid -1 whose self and target are the object.
+    bool overridden = false;
     Object* overrideSelf = nullptr;
 };
 
@@ -294,6 +296,7 @@ bool scriptContextResolve(Program* program, ScriptContextRef* out);
 bool scriptContextLookUp(Program* program, ScriptContextRef* out, int lookups = 1);
 Object* scriptContextGetSelf(Program* program, const ScriptContextRef& context);
 bool scriptContextSetOverrideSelf(Program* program, Object* object);
+void scriptsForgetObject(Object* object);
 bool scriptContextSetReturnValue(Program* program, int value);
 bool scriptContextTakeReturnValue(Program* program, int* valuePtr);
 bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& value);
