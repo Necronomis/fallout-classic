@@ -295,6 +295,8 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(anim_speed, clamp(0.1, 100.0));
     SETTING_P(combat_panel_anim_delay, clamp(0, 65535));
     SETTING_P(dialog_panel_anim_delay, clamp(0, 255));
+    SETTING(map_blur);
+    SETTING(radiation_warning_icon);
     SETTING_P(skip_opening_movies, clamp(0, 2));
     SETTING(display_karma_changes);
     SETTING(display_bonus_damage);

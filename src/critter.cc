@@ -29,6 +29,7 @@
 #include "queue.h"
 #include "random.h"
 #include "reaction.h"
+#include "screen_effects.h"
 #include "scripts.h"
 #include "sfall_hero_appearance.h"
 #include "sfall_object_name.h"
@@ -406,6 +407,10 @@ int critterAdjustRadiation(Object* obj, int amount)
     }
 
     amount = scriptHooks_AdjustRads(obj, amount);
+
+    if (amount > 0) {
+        screenEffectsRadiationGained();
+    }
 
     Proto* proto;
     protoGetProto(gDude, &proto);

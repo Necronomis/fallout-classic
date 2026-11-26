@@ -53,6 +53,7 @@
 #include "queue.h"
 #include "random.h"
 #include "scripts.h"
+#include "screen_effects.h"
 #include "settings.h"
 #include "sfall_arrays.h"
 #include "sfall_callbacks.h"
@@ -1719,6 +1720,7 @@ void GameMode::enterGameMode(GameMode::Flags gameMode)
     currentGameMode = currentGameMode | gameMode;
     gameSpeedGetTicks();
     if (currentGameMode != previousGameMode) {
+        screenEffectsGameModeChanged(previousGameMode, currentGameMode);
         sfallOnGameModeChange(0, previousGameMode);
     }
 }
@@ -1730,6 +1732,7 @@ void GameMode::exitGameMode(GameMode::Flags gameMode)
     currentGameMode = currentGameMode & ~gameMode;
     gameSpeedGetTicks();
     if (currentGameMode != previousGameMode) {
+        screenEffectsGameModeChanged(previousGameMode, currentGameMode);
         sfallOnGameModeChange(0, previousGameMode);
     }
 }
@@ -1738,8 +1741,10 @@ void GameMode::exitGameMode(GameMode::Flags gameMode)
 void GameMode::exitGameModeQuietly(GameMode::Flags gameMode)
 {
     gameSpeedGetTicks();
+    GameMode::Flags previousGameMode = currentGameMode;
     currentGameMode = currentGameMode & ~gameMode;
     gameSpeedGetTicks();
+    screenEffectsGameModeChanged(previousGameMode, currentGameMode);
 }
 
 bool GameMode::isInGameMode(GameMode::Flags gameMode)

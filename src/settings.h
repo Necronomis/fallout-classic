@@ -195,6 +195,15 @@ struct UISettings {
     int combat_panel_anim_delay = 1000;
     int dialog_panel_anim_delay = 33;
 
+    // Olympus's MapBlurFX (a Direct3D 9 shader there): the map behind the
+    // inventory, character, Pip-Boy, automap, Esc menu and dialogue screens
+    // is blurred, greyed a little and dimmed.
+    bool map_blur = false;
+
+    // Olympus's radiation warning (RadsWarn.fx there): a radiation sign
+    // blinks in the top right corner when the player takes radiation.
+    bool radiation_warning_icon = false;
+
     int skip_opening_movies = 0;
     bool display_karma_changes = false;
     bool display_bonus_damage = false;
