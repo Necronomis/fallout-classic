@@ -1946,7 +1946,8 @@ static void interfaceBarSwapHandsAnimatePutAwayTakeOutSequence(WeaponAnimation p
     reg_anim_begin(ANIMATION_REQUEST_RESERVED);
     animationRegisterSetLightDistance(gDude, 4, 0);
 
-    if (previousWeaponAnimationCode != WeaponAnimation::None) {
+    // SFALL: InstantWeaponEquip=1 (0x4606A5).
+    if (previousWeaponAnimationCode != WeaponAnimation::None && settings.qol.instant_weapon_equip != 1) {
         const char* sfx = sfxBuildCharName(gDude, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
         animationRegisterPlaySoundEffect(gDude, sfx, 0);
         animationRegisterAnimate(gDude, ANIM_PUT_AWAY, 0);

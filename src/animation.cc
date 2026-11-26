@@ -1268,6 +1268,12 @@ int animationRegisterSetFrmId(Object* owner, const FrmId& frmId, int delay)
 // 0x415238
 int animationRegisterTakeOutWeapon(Object* owner, WeaponAnimation weaponAnimationCode, int delay)
 {
+    // SFALL: InstantWeaponEquip=1. The weapon is in hand at once, without the
+    // animation and its sound (register_object_take_out_hack).
+    if (settings.qol.instant_weapon_equip == 1) {
+        return animationRegisterSetFrmId(owner, FrmId(owner, ANIM_STAND, weaponAnimationCode, owner->rotation + 1), -1);
+    }
+
     // weapon animation and character sound effect is being mishmashed together within code
     CharacterSoundEffect soundEffect = weaponAnimationIsValid(weaponAnimationCode) ? static_cast<CharacterSoundEffect>(weaponAnimationCode) : CharacterSoundEffect::Unused;
 

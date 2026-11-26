@@ -337,6 +337,10 @@ struct QolSettings {
     // DirectInput scancode of a key that reloads the weapon in the active
     // hand, or uses the item there, as sfall's ReloadWeaponKey. 0 is off.
     int reload_weapon_key = 0;
+    // sfall's InstantWeaponEquip: 1 - weapons are put away and taken out
+    // without their animations; 2 - only around climbing a ladder, using an
+    // object and picking something up.
+    int instant_weapon_equip = 0;
 };
 
 struct MapperSettings {

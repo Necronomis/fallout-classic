@@ -4956,7 +4956,8 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
         }
 
         if (hand == handIndex) {
-            if (FrmId(critter).weaponAnimation() != WeaponAnimation::None) {
+            // SFALL: InstantWeaponEquip=1 (0x472996).
+            if (FrmId(critter).weaponAnimation() != WeaponAnimation::None && settings.qol.instant_weapon_equip != 1) {
                 if (animate) {
                     if (!isoIsDisabled()) {
                         const char* soundEffectName = sfxBuildCharName(critter, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
@@ -5069,10 +5070,13 @@ int inventoryUnequipFunc(Object* critter, Hand hand, bool animate)
         if (animate && !isoIsDisabled()) {
             reg_anim_begin(ANIMATION_REQUEST_RESERVED);
 
-            const char* sfx = sfxBuildCharName(critter, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
-            animationRegisterPlaySoundEffect(critter, sfx, 0);
+            // SFALL: InstantWeaponEquip=1 (0x472AD5, 0x472AE0, 0x472AF0).
+            if (settings.qol.instant_weapon_equip != 1) {
+                const char* sfx = sfxBuildCharName(critter, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
+                animationRegisterPlaySoundEffect(critter, sfx, 0);
 
-            animationRegisterAnimate(critter, ANIM_PUT_AWAY, 0);
+                animationRegisterAnimate(critter, ANIM_PUT_AWAY, 0);
+            }
 
             const FrmId frmId = FrmId(critter, ANIM_STAND, WeaponAnimation::None, critter->rotation + 1);
             animationRegisterSetFrmId(critter, frmId, -1);
