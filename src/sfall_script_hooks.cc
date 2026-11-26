@@ -1525,11 +1525,13 @@ void scriptHooks_CombatAttack(Attack* attack, bool finished)
         { finished ? 1 : 0, attack->attacker, attack->intendedTarget, attack->weapon, attack->defenderHitLocation, attack->hitMode });
     hook.call();
 
-    if (hook.numReturnValues() > 0 && hook.getReturnValueAt(0).asInt() != -1) {
+    // CE: values that are no body part or hit mode are not taken; the engine
+    // indexes its tables with them.
+    if (hook.numReturnValues() > 0 && hitLocationIsValid(hook.getReturnValueAt(0).asInt())) {
         attack->defenderHitLocation = static_cast<HitLocation>(hook.getReturnValueAt(0).asInt());
     }
 
-    if (hook.numReturnValues() > 1) {
+    if (hook.numReturnValues() > 1 && hitModeIsValid(hook.getReturnValueAt(1).asInt())) {
         attack->hitMode = static_cast<HitMode>(hook.getReturnValueAt(1).asInt());
     }
 }
