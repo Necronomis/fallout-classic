@@ -11,6 +11,7 @@
 #include "dialog.h"
 #include "export.h"
 #include "input.h"
+#include "interpreter_lib.h"
 #include "platform_compat.h"
 #include "scripts.h"
 #include "settings.h"
@@ -112,6 +113,8 @@ bool sfall_gl_scr_init()
     }
 
     std::sort(state->paths.begin(), state->paths.end());
+
+    intLibRegisterProgramDeleteCallback(sfallInterfaceRegionsRemoveProgram);
 
     // Hook scripts found by name. They are not in the gl*.int list above.
     int legacyCount;

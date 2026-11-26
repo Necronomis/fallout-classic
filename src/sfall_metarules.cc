@@ -1195,6 +1195,15 @@ void sfallInterfaceRegionsReset()
     gInterfaceRegions.clear();
 }
 
+void sfallInterfaceRegionsRemoveProgram(Program* program)
+{
+    for (InterfaceRegion& region : gInterfaceRegions) {
+        if (region.program == program) {
+            region.program = nullptr;
+        }
+    }
+}
+
 void sfallInterfaceRegionsUpdate()
 {
     if (gInterfaceRegions.empty()) {
@@ -1276,7 +1285,12 @@ void mf_set_region_proc(OpcodeContext& ctx)
 
     it->program = ctx.program();
     for (int proc = 0; proc < INTERFACE_REGION_PROC_COUNT; proc++) {
-        it->procs[proc] = ctx.numArgs() > 2 + proc ? ctx.arg(2 + proc).asInt() : 0;
+        int procedureIndex = ctx.numArgs() > 2 + proc ? ctx.arg(2 + proc).asInt() : 0;
+        if (procedureIndex < 0 || procedureIndex >= ctx.program()->procedureCount()) {
+            ctx.printError("%s() - procedure index %d is out of range.", ctx.name(), procedureIndex);
+            procedureIndex = 0;
+        }
+        it->procs[proc] = procedureIndex;
     }
     ctx.setReturn(0);
 }

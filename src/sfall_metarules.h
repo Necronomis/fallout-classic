@@ -37,6 +37,8 @@ void mf_string_format(OpcodeContext& ctx);
 // Regions scripts put on the game's own windows (add_region).
 void sfallInterfaceRegionsUpdate();
 void sfallInterfaceRegionsReset();
+// A program is going away: its regions stay, their procedures do not.
+void sfallInterfaceRegionsRemoveProgram(Program* program);
 
 } // namespace fallout
 
