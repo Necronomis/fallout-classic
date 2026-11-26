@@ -10,6 +10,7 @@
 #include "game.h"
 #include "input.h"
 #include "map.h"
+#include "memory.h"
 #include "settings.h"
 #include "svga.h"
 #include "window_manager.h"
@@ -32,7 +33,10 @@ static constexpr float kMapBlurBrightness = 0.8f;
 
 static bool gMapBlurActive = false;
 static unsigned char* gMapBlurOriginalBuffer = nullptr;
-static std::vector<unsigned char> gMapBlurBuffer;
+
+// From internal_malloc, as every window buffer is: the window manager frees
+// whatever buffer the map window holds when the game is closed.
+static unsigned char* gMapBlurBuffer = nullptr;
 
 // RadsWarn.fx with sfall-mods.ini's [GameFX] (IconDelay=1500,
 // IconBlinkCount=2): a radiation sign fades in and out twice in 3 seconds,
@@ -122,7 +126,11 @@ static void mapBlurOn()
     std::vector<float> rows(rowSize * 7);
     int rowsBlurred = 0;
 
-    gMapBlurBuffer.resize(size);
+    gMapBlurBuffer = static_cast<unsigned char*>(internal_malloc(size));
+    if (gMapBlurBuffer == nullptr) {
+        return;
+    }
+
     for (int y = 0; y < height; y++) {
         for (int last = std::min(y + 3, height - 1); rowsBlurred <= last; rowsBlurred++) {
             const unsigned char* src = window->buffer + static_cast<size_t>(rowsBlurred) * width;
@@ -166,22 +174,25 @@ static void mapBlurOn()
     // The tile engine keeps drawing into the window's own buffer; the screen
     // shows the blurred copy until the screens close.
     gMapBlurOriginalBuffer = window->buffer;
-    window->buffer = gMapBlurBuffer.data();
+    window->buffer = gMapBlurBuffer;
     gMapBlurActive = true;
     windowRefresh(gIsoWindow);
 }
 
 static void mapBlurOff()
 {
+    // A map window that is gone took the blurred buffer with it.
     Window* window = windowGetWindow(gIsoWindow);
-    if (window != nullptr && window->buffer == gMapBlurBuffer.data()) {
-        window->buffer = gMapBlurOriginalBuffer;
+    if (window != nullptr) {
+        if (window->buffer == gMapBlurBuffer) {
+            window->buffer = gMapBlurOriginalBuffer;
+        }
+        internal_free(gMapBlurBuffer);
     }
 
     gMapBlurActive = false;
     gMapBlurOriginalBuffer = nullptr;
-    gMapBlurBuffer.clear();
-    gMapBlurBuffer.shrink_to_fit();
+    gMapBlurBuffer = nullptr;
 
     if (window != nullptr) {
         windowRefresh(gIsoWindow);
