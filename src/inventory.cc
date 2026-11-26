@@ -1268,7 +1268,7 @@ static void inventoryFilterSetCategory(int pane, int category)
 
         MessageListItem messageListItem;
         messageListItem.num = 1003;
-        const char* text = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "Before using, close the container.";
+        const char* text = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "Close the bag first.";
         if (gInventoryFilterWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
             gameDialogRenderSupplementaryMessage(text);
         } else {
@@ -1596,7 +1596,7 @@ static void barterSettleInMoney(Object* npc, BarterPriceContext* ctx)
     if (difference > 0) {
         MessageListItem messageListItem;
         messageListItem.num = 1004;
-        const char* format = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "Automatically been proposed yet %d money.";
+        const char* format = messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "You add $%d to the offer.";
         char formattedText[200];
         snprintf(formattedText, sizeof(formattedText), format, difference);
         displayMonitorAddMessage(formattedText);

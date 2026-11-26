@@ -11,10 +11,10 @@
 
 # The inventory filter (ui.inventory_filter): a category button pressed while
 # the list shows the inside of a bag.
-{1003}{}{Before using, close the container.}
+{1003}{}{Close the bag first.}
 
 # smart_barter: the money the game added to the player's offer.
-{1004}{}{Automatically been proposed yet %d money.}
+{1004}{}{You add $%d to the offer.}
 
 # save_in_combat_fix: the game will not save at this moment of a fight.
 {1005}{}{Cannot save at this time.}
