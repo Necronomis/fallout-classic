@@ -1325,10 +1325,11 @@ static int inventoryFilterHandleInput(int keyCode)
 
     // A click in the inventory window raises it, and it is modal: button
     // checks stop at it, so a filter pane left below it no longer answers.
-    // Keep the panes above it. The order is compared on every poll because
-    // the window is raised again on each poll of a drag, inside the loops
-    // that run under this one. The barter windows never pass the panes:
-    // neither is WINDOW_MOVE_ON_TOP, and the panes are.
+    // Keep the panes above it. The order is compared on every poll, not
+    // on a click: a held button raises the window again each time it
+    // repeats, in the drag loop that runs under this one. The barter
+    // windows never pass the panes: neither is WINDOW_MOVE_ON_TOP, and the
+    // panes are.
     int inventoryWindowIndex = windowGetStackIndex(gInventoryWindow);
     for (int pane = 0; pane < INVENTORY_FILTER_PANE_COUNT; pane++) {
         int win = gInventoryFilterPanes[pane].win;
