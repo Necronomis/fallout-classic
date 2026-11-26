@@ -1,5 +1,6 @@
 #include "item.h"
 
+#include <limits.h>
 #include <string.h>
 
 #include <algorithm>
@@ -3062,6 +3063,8 @@ static void drugsInitCustom()
         CustomDrugDescription customDrug = {};
         customDrug.drugPid = pid;
         configGetInt(config.get(), section, "AddictTime", &(customDrug.addictionTime), 0);
+        // Queued as ten ticks a second.
+        customDrug.addictionTime = std::min(customDrug.addictionTime, INT_MAX / 600);
 
         int maxActiveEffects = -1;
         configGetInt(config.get(), section, "NumEffects", &maxActiveEffects, -1);
