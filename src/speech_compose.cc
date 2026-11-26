@@ -36,6 +36,12 @@ constexpr int kComposeSampleRate = 22050;
 // Each join overlaps the parts by this much, fading one out and the next in.
 constexpr int kCrossfadeSamples = kComposeSampleRate / 100;
 
+// What a recording may be before it is taken for a damaged file: resampling
+// a low rate multiplies its size, and all of it is decoded into memory.
+constexpr int kMinSampleRate = 4000;
+constexpr int kMaxSampleRate = 192000;
+constexpr long kMaxDecodedBytes = 64L * 1024 * 1024;
+
 constexpr const char* kSpeechExtensions[] = { "WAV", "OGG", "ACM" };
 
 struct ReplyPiece {
@@ -480,11 +486,20 @@ bool decodeAudio(const char* path, DecodedPart* part, double* scalePtr)
     }
 
     long size = audioGetSize(handle);
-    std::vector<unsigned char> bytes(size > 0 ? size : 0);
-    int read = size > 0 ? audioRead(handle, bytes.data(), static_cast<unsigned int>(size)) : 0;
+    if (size <= 0 || size > kMaxDecodedBytes) {
+        audioClose(handle);
+        return false;
+    }
+
+    std::vector<unsigned char> bytes(size);
+    int read = audioRead(handle, bytes.data(), static_cast<unsigned int>(size));
     audioClose(handle);
 
-    if (info.bitsPerSample != 16 || info.sampleRate <= 0 || (info.channels != 1 && info.channels != 2) || read <= 0) {
+    if (info.bitsPerSample != 16
+        || info.sampleRate < kMinSampleRate
+        || info.sampleRate > kMaxSampleRate
+        || (info.channels != 1 && info.channels != 2)
+        || read <= 0) {
         return false;
     }
 
@@ -560,7 +575,7 @@ bool loadPart(const char* headName, const ComposePart& composePart, int index, D
 
     int end = static_cast<int>(part->samples.size() * 2);
     for (int& position : part->positions) {
-        position = std::min(end, static_cast<int>(position * scale + 0.5) & ~1);
+        position = static_cast<int>(std::clamp(position * scale + 0.5, 0.0, static_cast<double>(end))) & ~1;
     }
     part->positions.back() = end;
 
