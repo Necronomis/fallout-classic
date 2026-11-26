@@ -4233,8 +4233,6 @@ void _combatai_notify_friends(Object* a1)
 // 0x42BD28
 void _combatai_delete_critter(Object* obj)
 {
-    aiSmartDeleteCritter(obj);
-
     // TODO: Check entire function.
     for (int i = 0; i < _curr_crit_num; i++) {
         if (obj == _curr_crit_list[i]) {
