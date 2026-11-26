@@ -109,33 +109,48 @@ static void mapBlurOn()
     int height = window->height;
     size_t size = static_cast<size_t>(width) * height;
 
-    std::vector<float> rgb(size * 3);
-    for (size_t index = 0; index < size; index++) {
-        colorToRgb(window->buffer[index], &(rgb[index * 3]));
+    // Four floats a colour, the last unused: the compiler turns each tap
+    // into one multiply and one add of a whole vector.
+    float palette[256][4] = {};
+    for (int color = 0; color < 256; color++) {
+        colorToRgb(static_cast<unsigned char>(color), palette[color]);
     }
 
-    std::vector<float> rows(size * 3);
-    for (int y = 0; y < height; y++) {
-        for (int x = 0; x < width; x++) {
-            float sum[3] = { 0, 0, 0 };
-            for (int k = -3; k <= 3; k++) {
-                const float* src = &(rgb[(static_cast<size_t>(y) * width + std::clamp(x + k, 0, width - 1)) * 3]);
-                for (int c = 0; c < 3; c++) {
-                    sum[c] += src[c] * kMapBlurWeights[k + 3];
-                }
-            }
-            memcpy(&(rows[(static_cast<size_t>(y) * width + x) * 3]), sum, sizeof(sum));
-        }
-    }
+    // The horizontal pass of a row, kept for the seven rows the vertical
+    // pass reads at a time.
+    const size_t rowSize = static_cast<size_t>(width) * 4;
+    std::vector<float> rows(rowSize * 7);
+    int rowsBlurred = 0;
 
     gMapBlurBuffer.resize(size);
     for (int y = 0; y < height; y++) {
+        for (int last = std::min(y + 3, height - 1); rowsBlurred <= last; rowsBlurred++) {
+            const unsigned char* src = window->buffer + static_cast<size_t>(rowsBlurred) * width;
+            float* dest = &(rows[rowSize * (rowsBlurred % 7)]);
+            for (int x = 0; x < width; x++) {
+                bool inside = x >= 3 && x < width - 3;
+                float sum[4] = { 0, 0, 0, 0 };
+                for (int k = -3; k <= 3; k++) {
+                    const float* rgb = palette[src[inside ? x + k : std::clamp(x + k, 0, width - 1)]];
+                    for (int c = 0; c < 4; c++) {
+                        sum[c] += rgb[c] * kMapBlurWeights[k + 3];
+                    }
+                }
+                memcpy(dest + x * 4, sum, sizeof(sum));
+            }
+        }
+
+        const float* taps[7];
+        for (int k = -3; k <= 3; k++) {
+            taps[k + 3] = &(rows[rowSize * (std::clamp(y + k, 0, height - 1) % 7)]);
+        }
+
         for (int x = 0; x < width; x++) {
-            float sum[3] = { 0, 0, 0 };
-            for (int k = -3; k <= 3; k++) {
-                const float* src = &(rows[(static_cast<size_t>(std::clamp(y + k, 0, height - 1)) * width + x) * 3]);
-                for (int c = 0; c < 3; c++) {
-                    sum[c] += src[c] * kMapBlurWeights[k + 3];
+            float sum[4] = { 0, 0, 0, 0 };
+            for (int k = 0; k < 7; k++) {
+                const float* src = taps[k] + x * 4;
+                for (int c = 0; c < 4; c++) {
+                    sum[c] += src[c] * kMapBlurWeights[k];
                 }
             }
 
