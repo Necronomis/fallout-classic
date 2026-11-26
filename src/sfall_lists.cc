@@ -106,7 +106,7 @@ void sfall_lists_fill(ListType type, std::vector<Object*>& objects)
             while (script != nullptr) {
                 Object* obj = script->owner;
                 if (obj == nullptr) {
-                    obj = scriptGetSelf(script->program);
+                    obj = scriptGetOwnSelf(script->program);
                 }
                 objects.push_back(obj);
                 script = scriptGetNextSpatialScript();

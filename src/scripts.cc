@@ -98,6 +98,7 @@ static void scriptListExtentClearRuntimeState(ScriptListExtent* scriptExtent);
 static int scriptGetNewId(ScriptType scriptType);
 static int scriptsRemoveLocalVars(Script* script);
 static int scriptsGetMessageList(int messageListId, MessageList** outMessageList);
+static bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPtr);
 
 // 0x50D6B8 Error_2
 static char gScriptsErrorText[] = "Error";
@@ -126,6 +127,8 @@ static bool gSpatialsEnabled = true;
 static ScriptList gScriptLists[SCRIPT_TYPE_COUNT];
 
 struct ScriptSelfOverride {
+    // nullptr once the object has been destroyed: the lookups it has left
+    // then see no self at all.
     Object* object = nullptr;
     int consumeCount = 1;
 };
@@ -763,8 +766,22 @@ int scriptGetSid(Program* program)
     return -1;
 }
 
-// 0x4A39AC
+// The self of an opcode: set_self's object when one is pending (one lookup
+// taken), else the program's own.
 Object* scriptGetSelf(Program* program)
+{
+    ScriptContextRef context;
+    if (!scriptContextLookUp(program, &context)) {
+        return nullptr;
+    }
+
+    return scriptContextGetSelf(program, context);
+}
+
+// 0x4A39AC scr_find_obj_from_program, as the 1998 exe has it: the owner of
+// the program's own script, whatever set_self holds. The engine's own walks
+// over scripts use it, so they never take a script's pending set_self.
+Object* scriptGetOwnSelf(Program* program)
 {
     int sid = scriptGetSid(program);
 
@@ -872,6 +889,69 @@ bool scriptContextResolve(Program* program, ScriptContextRef* out)
     return false;
 }
 
+// SFALL: set_self (ScriptExtender.cpp FindProgram, hooked into
+// scr_find_sid_from_program at 0x4A390C). While an override is pending, every
+// lookup of a program's script takes one count off it and sees the object's
+// own script, or, for an object without one, this stand-in whose self and
+// target are the object. |lookups| is how many times the original opcode
+// looked its script up: each takes a count, as in sfall, but all of them see
+// the first answer, so one set_self covers the whole opcode (sfall's second
+// lookup fell back to the script's own self, which made dialogue_system_enter,
+// use_obj and use_obj_on_obj need set_self twice in a global script). The
+// counts left after any opcode are sfall's, so a script that calls set_self
+// twice for such an opcode leaves none over for the next one.
+static Script gSelfOverrideScript;
+
+bool scriptContextLookUp(Program* program, ScriptContextRef* out, int lookups)
+{
+    if (program == nullptr || out == nullptr) {
+        return false;
+    }
+
+    Object* overrideSelf = nullptr;
+    bool overridden = scriptContextConsumeOverrideSelf(program, &overrideSelf);
+    for (int lookup = 1; lookup < lookups; lookup++) {
+        scriptContextConsumeOverrideSelf(program, nullptr);
+    }
+
+    if (!overridden) {
+        *out = ScriptContextRef();
+        return scriptContextResolve(program, out);
+    }
+
+    out->kind = ScriptContextKind::NormalScript;
+    out->overridden = true;
+    out->overrideSelf = overrideSelf;
+
+    auto it = detachedScriptContexts.find(program);
+    out->detached = it != detachedScriptContexts.end() ? &(it->second) : nullptr;
+
+    Script* script;
+    if (overrideSelf != nullptr && overrideSelf->sid != -1 && scriptGetScript(overrideSelf->sid, &script) != -1) {
+        out->script = script;
+    } else {
+        gSelfOverrideScript.sid = -1;
+        gSelfOverrideScript.owner = overrideSelf;
+        gSelfOverrideScript.target = overrideSelf;
+        out->script = &gSelfOverrideScript;
+    }
+
+    return true;
+}
+
+Object* scriptContextGetSelf(Program* program, const ScriptContextRef& context)
+{
+    if (context.overridden) {
+        return context.overrideSelf;
+    }
+
+    if (context.kind != ScriptContextKind::NormalScript) {
+        return nullptr;
+    }
+
+    return scriptGetOwnSelf(program);
+}
+
 bool scriptContextSetOverrideSelf(Program* program, Object* object)
 {
     if (program == nullptr) {
@@ -881,6 +961,13 @@ bool scriptContextSetOverrideSelf(Program* program, Object* object)
     if (object == nullptr) {
         scriptSelfOverrides.erase(program);
         return true;
+    }
+
+    // A pointer the script kept to an object destroyed since: the next lookup
+    // sees no self rather than the dead object.
+    if (objectIsDestroyed(object)) {
+        debugPrint("\nset_self: %s: the object has been destroyed", program->name);
+        object = nullptr;
     }
 
     auto it = scriptSelfOverrides.find(program);
@@ -898,14 +985,29 @@ bool scriptContextSetOverrideSelf(Program* program, Object* object)
     return true;
 }
 
-bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPtr)
+void scriptsForgetObject(Object* object)
+{
+    for (auto& entry : scriptSelfOverrides) {
+        if (entry.second.object == object) {
+            entry.second.object = nullptr;
+        }
+    }
+
+    // dialogue_system_enter asks for the dialogue now and the game enters it
+    // on its next turn of the loop, with whatever the speaker is by then.
+    if (gGameDialogSpeaker == object && gameGetState() == GameState::DialogRequested) {
+        gGameDialogSpeaker = nullptr;
+    }
+}
+
+static bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPtr)
 {
     if (program == nullptr) {
         return false;
     }
 
     auto it = scriptSelfOverrides.find(program);
-    if (it == scriptSelfOverrides.end() || it->second.object == nullptr) {
+    if (it == scriptSelfOverrides.end()) {
         return false;
     }
 
@@ -961,64 +1063,35 @@ bool scriptContextTakeReturnValue(Program* program, int* valuePtr)
     return true;
 }
 
+// A set_self object without a script of its own has no local variables; its
+// stand-in answers -1 rather than the calling script's own.
 bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& value)
 {
-    if (variable < 0) {
-        value.opcode = VALUE_TYPE_INT;
-        value.integerValue = -1;
-        return false;
-    }
-
-    Object* overrideSelf = nullptr;
-    if (scriptContextConsumeOverrideSelf(program, &overrideSelf)) {
-        if (overrideSelf != nullptr && overrideSelf->sid != -1) {
-            return scriptGetLocalVar(overrideSelf->sid, variable, value) != -1;
-        }
-    }
-
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (variable < 0
+        || !scriptContextLookUp(program, &context)
+        || context.kind != ScriptContextKind::NormalScript
+        || context.script->sid == -1) {
         value.opcode = VALUE_TYPE_INT;
         value.integerValue = -1;
         return false;
     }
 
-    if (context.kind == ScriptContextKind::NormalScript) {
-        int sid = context.script->sid;
-        return scriptGetLocalVar(sid, variable, value) != -1;
-    }
-
-    value.opcode = VALUE_TYPE_INT;
-    value.integerValue = -1;
-    return false;
+    return scriptGetLocalVar(context.script->sid, variable, value) != -1;
 }
 
 bool scriptContextSetLocalVar(Program* program, int variable, const ProgramValue& value)
 {
-    if (variable < 0) {
-        return false;
-    }
-
-    Object* overrideSelf = nullptr;
-    if (scriptContextConsumeOverrideSelf(program, &overrideSelf)) {
-        if (overrideSelf != nullptr && overrideSelf->sid != -1) {
-            ProgramValue mutableValue = value;
-            return scriptSetLocalVar(overrideSelf->sid, variable, mutableValue) != -1;
-        }
-    }
-
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (variable < 0
+        || !scriptContextLookUp(program, &context)
+        || context.kind != ScriptContextKind::NormalScript
+        || context.script->sid == -1) {
         return false;
     }
 
-    if (context.kind == ScriptContextKind::NormalScript) {
-        int sid = context.script->sid;
-        ProgramValue mutableValue = value;
-        return scriptSetLocalVar(sid, variable, mutableValue) != -1;
-    }
-
-    return false;
+    ProgramValue mutableValue = value;
+    return scriptSetLocalVar(context.script->sid, variable, mutableValue) != -1;
 }
 
 // 0x4A3B0C scr_set_objs
@@ -2602,7 +2675,14 @@ int scriptGetScript(int sid, Script** scriptPtr)
         return -1;
     }
 
-    ScriptList* scriptList = &(gScriptLists[scriptTypeFromSid(sid)]);
+    // CE: A sid that names no script list (a stale or written-over one) finds
+    // nothing instead of reading past the lists.
+    ScriptType scriptType = scriptTypeFromSid(sid);
+    if (scriptType < SCRIPT_TYPE_FIRST || scriptType >= SCRIPT_TYPE_COUNT) {
+        return -1;
+    }
+
+    ScriptList* scriptList = &(gScriptLists[scriptType]);
     ScriptListExtent* scriptListExtent = scriptList->head;
 
     while (scriptListExtent != nullptr) {
@@ -2741,7 +2821,7 @@ Object* scriptCreateSpatial(int scriptIndex, int tile, MapElevation elevation, i
         return nullptr;
     }
 
-    Object* obj = scriptGetSelf(script->program);
+    Object* obj = scriptGetOwnSelf(script->program);
     if (obj != nullptr) {
         obj->scriptIndex = scriptIndex;
     }
@@ -3229,6 +3309,12 @@ void scriptsExecMapExitProc()
 static int scriptsGetMessageList(int messageListId, MessageList** messageListPtr)
 {
     if (messageListId == -1) {
+        return -1;
+    }
+
+    // CE: message_str(0, n) and other numbers no script has would read past
+    // the lists.
+    if (messageListId < 1 || messageListId > SCRIPT_DIALOG_MESSAGE_LIST_CAPACITY) {
         return -1;
     }
 

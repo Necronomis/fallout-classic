@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_set>
 #include <vector>
 
 #include "animation.h"
@@ -69,6 +70,7 @@ static Object* objectPrepareWhoHitMeForSave(CritterCombatData* combatData);
 constexpr int kObjectGraveyardSize = 2048;
 static Object* gObjectGraveyard[kObjectGraveyardSize];
 static int gObjectGraveyardNext = 0;
+static std::unordered_set<Object*> gObjectGraveyardSet;
 
 // 0x5195F8 objInitialized
 static bool gObjectsInitialized = false;
@@ -414,6 +416,7 @@ void objectsExit()
             object = nullptr;
         }
     }
+    gObjectGraveyardSet.clear();
 
     if (gObjectsInitialized) {
         gDude->flags &= ~OBJECT_NO_REMOVE;
@@ -3932,12 +3935,23 @@ static void objectDeallocate(Object** objectPtr)
     Object* released = gObjectGraveyard[gObjectGraveyardNext];
     gObjectGraveyard[gObjectGraveyardNext] = *objectPtr;
     gObjectGraveyardNext = (gObjectGraveyardNext + 1) % kObjectGraveyardSize;
+    gObjectGraveyardSet.insert(*objectPtr);
 
     if (released != nullptr) {
+        gObjectGraveyardSet.erase(released);
         internal_free(released);
     }
 
+    scriptsForgetObject(*objectPtr);
+
     *objectPtr = nullptr;
+}
+
+// Whether |object| is one of the destroyed objects whose memory is still kept
+// (kObjectGraveyardSize): a pointer a script held on to past its object.
+bool objectIsDestroyed(Object* object)
+{
+    return object != nullptr && gObjectGraveyardSet.find(object) != gObjectGraveyardSet.end();
 }
 
 // NOTE: Inlined.

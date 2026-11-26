@@ -2589,12 +2589,16 @@ static void mf_set_rest_option(OpcodeContext& ctx)
 
 static void mf_set_scr_name(OpcodeContext& ctx)
 {
-    int sid = scriptGetSid(ctx.program());
-    if (sid == -1) {
+    // sfall looks the script up with set_self's override (Misc.cpp); an
+    // object without a script has no name to set.
+    ScriptContextRef context;
+    if (!scriptContextLookUp(ctx.program(), &context)
+        || context.kind != ScriptContextKind::NormalScript
+        || context.script->sid == -1) {
         return;
     }
 
-    sfallObjectNameSet(sid, ctx.numArgs() > 0 ? ctx.stringArg(0) : "");
+    sfallObjectNameSet(context.script->sid, ctx.numArgs() > 0 ? ctx.stringArg(0) : "");
 }
 
 void mf_tile_by_position(OpcodeContext& ctx)
