@@ -410,14 +410,6 @@ void objectsReset()
 // 0x488A30 obj_exit
 void objectsExit()
 {
-    for (Object*& object : gObjectGraveyard) {
-        if (object != nullptr) {
-            internal_free(object);
-            object = nullptr;
-        }
-    }
-    gObjectGraveyardSet.clear();
-
     if (gObjectsInitialized) {
         gDude->flags &= ~OBJECT_NO_REMOVE;
         gEgg->flags &= ~OBJECT_NO_REMOVE;
@@ -438,6 +430,15 @@ void objectsExit()
 
         _obj_offset_table_exit();
     }
+
+    // After the objects are removed: removing them puts them here.
+    for (Object*& object : gObjectGraveyard) {
+        if (object != nullptr) {
+            internal_free(object);
+            object = nullptr;
+        }
+    }
+    gObjectGraveyardSet.clear();
 }
 
 // 0x488AF4 obj_read_obj

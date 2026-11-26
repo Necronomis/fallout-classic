@@ -37,9 +37,6 @@ unsigned int sfallMemoryEggSkipFlags();
 // writes -1 here.
 int sfallMemoryFireDeathWeaponPid();
 
-// Whether |size| bytes at |address| are mapped.
-bool sfallMemoryIsMapped(unsigned int address, int size);
-
 } // namespace fallout
 
 #endif /* FALLOUT_SFALL_MEMORY_H_ */
