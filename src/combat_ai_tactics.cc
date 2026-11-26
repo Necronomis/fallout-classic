@@ -181,8 +181,6 @@ static bool tacticsWalkTo(Object* critter, int tile, int pathLength)
     return true;
 }
 
-// --- enemy_tactics ---
-
 // Cover: the nearest hex [source] can walk to with [moveSteps] where
 // [target] has no clear shot at it (the engine's shot blocking test) and
 // that is within its own weapon's range of [target]. With none in reach, the
@@ -667,8 +665,6 @@ bool aiTacticsSpreadOut(Object* attacker, Object* defender, HitMode hitMode)
     gSpreadTile = attacker->tile;
     return true;
 }
-
-// --- companion_tactics ---
 
 // Whether [critter] is fighting the player's side: one of its team is after
 // one of the player's team, or one of the player's team is after one of its.

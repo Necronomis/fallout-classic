@@ -2692,6 +2692,8 @@ int _ai_move_steps_closer(Object* critter, Object* target, int actionPoints, boo
 
             if (clearPath) {
                 _moveBlockObj = aiSmartClearMovePath(critter, target, _moveBlockObj);
+                // A friend that stepped aside did so in the sequence begun
+                // above; a sequence still open makes this a no-op.
                 reg_anim_begin(ANIMATION_REQUEST_RESERVED);
             }
 

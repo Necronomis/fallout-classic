@@ -502,8 +502,6 @@ static Object* aiPathBlockingAt(Object* excludeObj, int tile, MapElevation eleva
     return objectBlockingAtExcept(excludeObj, tile, elevation, aiIgnoreCritters);
 }
 
-// --- weapons and items ---
-
 static int aiWeaponScore(Object* weapon, AiPacket* ai, int* orderPtr)
 {
     int score = 0;
@@ -1297,8 +1295,6 @@ static HitMode aiSearchBestWeaponOnBeginAttack(Object* source, Object* target, O
     return hitMode;
 }
 
-// --- the attack ---
-
 // sfall-E: `AICombat::combat_check_bad_shot`. The original check in another
 // order: no ammo comes before out of range, out of range before not enough
 // action points; and an attacker without action points is told apart.
@@ -1732,8 +1728,6 @@ bool aiSmartCalledShotUpClose(Object* attacker, Object* defender, int calledFreq
     return randomBetween(1, 2) == 1;
 }
 
-// --- targets ---
-
 // sfall-E: `RevertTarget`. With no target found, or a worse one, the
 // attacker takes the one remembered by the search, or the one it had.
 static Object* aiRevertTarget(Object* source, Object* target)
@@ -2071,8 +2065,6 @@ Object* aiSmartDangerSource(Object* source, int type)
 
     return target;
 }
-
-// --- the turn ---
 
 // Whether anybody still fighting is after one of [source]'s team.
 static bool aiEnemiesAreAfterTeam(Object* source)
@@ -2851,8 +2843,6 @@ void aiSmartCombatAi(Object* critter, Object* target)
 
     aiSmartTurn(critter, target);
 }
-
-// --- clearing the way ---
 
 static bool aiIgnoreWalkThruCritters(Object* object)
 {
