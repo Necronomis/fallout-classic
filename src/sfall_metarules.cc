@@ -1516,34 +1516,73 @@ void mf_get_hit_chance_max(OpcodeContext& ctx)
 // it. They are not in sfall 4's documentation; each follows its handler in
 // ddraw.dll 5.1.6.1, which wraps the engine function named.
 
+// CE: The engine functions index tables with the hit mode and read the
+// objects as what they are meant to be, so a hit mode that is none, or an
+// object of the wrong kind, answers 0.
+static bool weaponMetaruleHitMode(OpcodeContext& ctx, int argIndex, HitMode* hitModePtr)
+{
+    int hitMode = ctx.arg(argIndex).asInt();
+    if (!hitModeIsValid(hitMode)) {
+        ctx.printError("%s() - invalid attack type %d.", ctx.name(), hitMode);
+        ctx.setReturn(0);
+        return false;
+    }
+
+    *hitModePtr = static_cast<HitMode>(hitMode);
+    return true;
+}
+
+static Object* weaponMetaruleObject(OpcodeContext& ctx, int argIndex, ObjectType objectType)
+{
+    Object* object = ctx.arg(argIndex).asObject();
+    if (object == nullptr || ProtoId(object).objectType() != objectType) {
+        ctx.printError("%s() - argument #%d is not %s.", ctx.name(), argIndex + 1, objectType == OBJ_TYPE_CRITTER ? "a critter" : "an item");
+        ctx.setReturn(0);
+        return nullptr;
+    }
+
+    return object;
+}
+
 // item_w_subtype (0x10133F30): 0 for something that is not an item, 1 without
 // an item.
 void mf_get_weapon_type(OpcodeContext& ctx)
 {
     Object* item = ctx.arg(0).asObject();
+    HitMode hitMode;
     if (item == nullptr) {
         ctx.setReturn(ATTACK_TYPE_UNARMED);
     } else if (ProtoId(item).objectType() != OBJ_TYPE_ITEM) {
         ctx.setReturn(0);
-    } else {
-        ctx.setReturn(weaponGetAttackTypeForHitMode(item, static_cast<HitMode>(ctx.arg(1).asInt())));
+    } else if (weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        ctx.setReturn(weaponGetAttackTypeForHitMode(item, hitMode));
     }
 }
 
 // item_w_area_damage (0x10133FB0).
 void mf_get_weapon_radius(OpcodeContext& ctx)
 {
-    ctx.setReturn(weaponGetDamageRadius(ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt())));
+    Object* weapon = weaponMetaruleObject(ctx, 0, OBJ_TYPE_ITEM);
+    HitMode hitMode;
+    if (weapon != nullptr && weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        ctx.setReturn(weaponGetDamageRadius(weapon, hitMode));
+    }
 }
 
 // The range of the weapon's attack; with a critter, a thrown weapon's range is
 // held to what that critter can throw (0x10133FE0).
 void mf_get_weapon_range(OpcodeContext& ctx)
 {
-    Object* weapon = ctx.arg(0).asObject();
+    Object* weapon = weaponMetaruleObject(ctx, 0, OBJ_TYPE_ITEM);
+    HitMode hitMode;
+    if (weapon == nullptr || !weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        return;
+    }
+
     Object* critter = ctx.numArgs() > 2 ? ctx.arg(2).asObject() : nullptr;
-    HitMode hitMode = static_cast<HitMode>(ctx.arg(1).asInt());
-    bool primary = hitMode == HIT_MODE_LEFT_WEAPON_PRIMARY || hitMode == HIT_MODE_RIGHT_WEAPON_PRIMARY;
+    if (critter != nullptr && ProtoId(critter).objectType() != OBJ_TYPE_CRITTER) {
+        critter = nullptr;
+    }
 
     Proto* proto;
     if (protoGetProto(weapon, &proto) == -1) {
@@ -1551,6 +1590,7 @@ void mf_get_weapon_range(OpcodeContext& ctx)
         return;
     }
 
+    bool primary = hitMode == HIT_MODE_LEFT_WEAPON_PRIMARY || hitMode == HIT_MODE_RIGHT_WEAPON_PRIMARY;
     int range = primary ? proto->item.data.weapon.maxRange1 : proto->item.data.weapon.maxRange2;
     if (critter != nullptr && weaponGetAttackTypeForHitMode(weapon, hitMode) == ATTACK_TYPE_THROW) {
         range = weaponGetThrowRange(critter, range);
@@ -1561,24 +1601,38 @@ void mf_get_weapon_range(OpcodeContext& ctx)
 // item_w_range (0x10133EA0).
 void mf_get_attack_range(OpcodeContext& ctx)
 {
-    ctx.setReturn(weaponGetRange(ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt())));
+    Object* critter = weaponMetaruleObject(ctx, 0, OBJ_TYPE_CRITTER);
+    HitMode hitMode;
+    if (critter != nullptr && weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        ctx.setReturn(weaponGetRange(critter, hitMode));
+    }
 }
 
 // The least (last argument not 0) or the most damage of the weapon's attack
 // in the critter's hands (0x10133ED0).
 void mf_get_weapon_damage(OpcodeContext& ctx)
 {
+    Object* weapon = weaponMetaruleObject(ctx, 0, OBJ_TYPE_ITEM);
+    Object* critter = weapon != nullptr ? weaponMetaruleObject(ctx, 2, OBJ_TYPE_CRITTER) : nullptr;
+    HitMode hitMode;
+    if (critter == nullptr || !weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        return;
+    }
+
     int minDamage;
     int maxDamage;
-    weaponGetDamageRange(ctx.arg(2).asObject(), ctx.arg(0).asObject(), static_cast<HitMode>(ctx.arg(1).asInt()), &minDamage, &maxDamage);
+    weaponGetDamageRange(critter, weapon, hitMode, &minDamage, &maxDamage);
     ctx.setReturn(ctx.numArgs() > 3 && ctx.arg(3).asInt() != 0 ? minDamage : maxDamage);
 }
 
 // The same for the attack the critter makes in that hit mode (0x10133E50).
 void mf_get_attack_damage(OpcodeContext& ctx)
 {
-    Object* critter = ctx.arg(0).asObject();
-    HitMode hitMode = static_cast<HitMode>(ctx.arg(1).asInt());
+    Object* critter = weaponMetaruleObject(ctx, 0, OBJ_TYPE_CRITTER);
+    HitMode hitMode;
+    if (critter == nullptr || !weaponMetaruleHitMode(ctx, 1, &hitMode)) {
+        return;
+    }
 
     int minDamage;
     int maxDamage;
