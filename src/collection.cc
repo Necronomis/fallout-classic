@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <climits>
 #include <stdlib.h>
 #include <cstdarg>
 #include <deque>
@@ -16,6 +15,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <io.h>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -42,6 +42,8 @@ namespace {
 
 constexpr char kPrefix[] = "@@FC ";
 constexpr char kTitleId[] = "title";
+// Loading a chapter took minutes on a machine whose renderer ran at 1 FPS.
+constexpr int kReadyTimeoutMs = 180000;
 
 bool gHost = false;
 bool gHandoff = false;
@@ -101,7 +103,15 @@ std::string directoryOf(const std::string& path)
     return pos == std::string::npos ? std::string(".") : path.substr(0, pos);
 }
 
-// ---------------------------------------------------------------------------
+// A write to an engine or a host that has just died must come back as an
+// error; the default action of SIGPIPE ends the writer.
+void ignoreBrokenPipe()
+{
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
+}
+
 // Chapter side: talk to the host over stdin/stdout.
 
 // Leaves at once. The next chapter's window is already on top, nothing is in
@@ -220,7 +230,6 @@ int showLoadingCard(const std::string& id)
     return win;
 }
 
-// ---------------------------------------------------------------------------
 // Host side: one engine process at a time, plus the next one while it loads.
 
 FILE* gHostLog = nullptr;
@@ -247,14 +256,18 @@ void hostLog(const char* format, ...)
     fflush(gHostLog);
 }
 
+#ifndef _WIN32
+void closeOnExec(int fd)
+{
+    fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | FD_CLOEXEC);
+}
+#endif
+
 struct Child {
 #ifdef _WIN32
     HANDLE process = nullptr;
     HANDLE input = nullptr;
     HANDLE output = nullptr;
-    // Classic chapters run in a job, so a launcher exe that starts the real
-    // game and quits (Resurrection's fores.exe) still counts until the game ends.
-    HANDLE job = nullptr;
 #else
     pid_t pid = -1;
     int input = -1;
@@ -272,7 +285,6 @@ struct Child {
         if (input != nullptr) CloseHandle(input);
         if (output != nullptr) CloseHandle(output);
         if (process != nullptr) CloseHandle(process);
-        if (job != nullptr) CloseHandle(job);
 #else
         if (input != -1) close(input);
         if (output != -1) close(output);
@@ -307,6 +319,13 @@ struct Child {
         });
     }
 
+    // Waits for the reader to reach the end of the pipe. Only for a child that
+    // has exited.
+    void finishReading()
+    {
+        if (reader.joinable()) reader.join();
+    }
+
     bool popLine(std::string& line)
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -334,12 +353,6 @@ struct Child {
     bool alive()
     {
 #ifdef _WIN32
-        if (job != nullptr) {
-            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting;
-            if (QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &accounting, sizeof(accounting), nullptr)) {
-                return accounting.ActiveProcesses > 0;
-            }
-        }
         return process != nullptr && WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
 #else
         if (pid <= 0) return false;
@@ -366,7 +379,6 @@ struct Child {
     void kill()
     {
 #ifdef _WIN32
-        if (job != nullptr) TerminateJobObject(job, 1);
         if (process != nullptr) TerminateProcess(process, 1);
 #else
         if (pid > 0) ::kill(pid, SIGKILL);
@@ -376,7 +388,7 @@ struct Child {
 };
 
 // Starts an engine process with pipes on stdin/stdout. Returns nullptr on failure.
-std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe, const std::string& cwd, const std::vector<std::string>& args, bool pipes)
+std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe, const std::string& cwd, const std::vector<std::string>& args)
 {
     auto child = std::make_unique<Child>();
     child->id = id;
@@ -389,58 +401,62 @@ std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe,
     startup.cb = sizeof(startup);
     HANDLE childInput = nullptr;
     HANDLE childOutput = nullptr;
-    if (pipes) {
-        SECURITY_ATTRIBUTES attributes = { sizeof(attributes), nullptr, TRUE };
-        if (!CreatePipe(&childInput, &child->input, &attributes, 0)) return nullptr;
-        SetHandleInformation(child->input, HANDLE_FLAG_INHERIT, 0);
-        if (!CreatePipe(&child->output, &childOutput, &attributes, 0)) return nullptr;
-        SetHandleInformation(child->output, HANDLE_FLAG_INHERIT, 0);
-        startup.dwFlags = STARTF_USESTDHANDLES;
-        startup.hStdInput = childInput;
-        startup.hStdOutput = childOutput;
-        startup.hStdError = childOutput;
+    SECURITY_ATTRIBUTES attributes = { sizeof(attributes), nullptr, TRUE };
+    if (!CreatePipe(&childInput, &child->input, &attributes, 0)) return nullptr;
+    SetHandleInformation(child->input, HANDLE_FLAG_INHERIT, 0);
+    if (!CreatePipe(&child->output, &childOutput, &attributes, 0)) {
+        CloseHandle(childInput);
+        return nullptr;
     }
+    SetHandleInformation(child->output, HANDLE_FLAG_INHERIT, 0);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = childInput;
+    startup.hStdOutput = childOutput;
+    startup.hStdError = childOutput;
 
     PROCESS_INFORMATION info;
     memset(&info, 0, sizeof(info));
     std::vector<char> commandLine(command.begin(), command.end());
     commandLine.push_back('\0');
-    DWORD flags = pipes ? 0 : CREATE_SUSPENDED;
-    BOOL ok = CreateProcessA(exe.c_str(), commandLine.data(), nullptr, nullptr, pipes ? TRUE : FALSE, flags, nullptr, cwd.c_str(), &startup, &info);
-    if (childInput != nullptr) CloseHandle(childInput);
-    if (childOutput != nullptr) CloseHandle(childOutput);
+    BOOL ok = CreateProcessA(exe.c_str(), commandLine.data(), nullptr, nullptr, TRUE, 0, nullptr, cwd.c_str(), &startup, &info);
+    CloseHandle(childInput);
+    CloseHandle(childOutput);
     if (!ok) {
         hostLog("spawn %s failed: %lu (%s)", id.c_str(), GetLastError(), exe.c_str());
         return nullptr;
-    }
-    if (!pipes) {
-        // Everything the classic exe starts joins the job too.
-        child->job = CreateJobObjectA(nullptr, nullptr);
-        if (child->job != nullptr && !AssignProcessToJobObject(child->job, info.hProcess)) {
-            hostLog("job for %s failed: %lu", id.c_str(), GetLastError());
-            CloseHandle(child->job);
-            child->job = nullptr;
-        }
-        ResumeThread(info.hThread);
     }
     CloseHandle(info.hThread);
     child->process = info.hProcess;
 #else
     int inPipe[2] = { -1, -1 };
     int outPipe[2] = { -1, -1 };
-    if (pipes && (pipe(inPipe) != 0 || pipe(outPipe) != 0)) return nullptr;
+    if (pipe(inPipe) != 0) return nullptr;
+    if (pipe(outPipe) != 0) {
+        close(inPipe[0]);
+        close(inPipe[1]);
+        return nullptr;
+    }
+    // The host's ends stay out of every engine started after this one: a
+    // chapter holding the write end of another's stdin would keep that one
+    // from seeing the host go away.
+    closeOnExec(inPipe[1]);
+    closeOnExec(outPipe[0]);
 
     pid_t pid = fork();
-    if (pid < 0) return nullptr;
+    if (pid < 0) {
+        close(inPipe[0]);
+        close(inPipe[1]);
+        close(outPipe[0]);
+        close(outPipe[1]);
+        return nullptr;
+    }
     if (pid == 0) {
-        if (pipes) {
-            dup2(inPipe[0], STDIN_FILENO);
-            dup2(outPipe[1], STDOUT_FILENO);
-            close(inPipe[0]);
-            close(inPipe[1]);
-            close(outPipe[0]);
-            close(outPipe[1]);
-        }
+        dup2(inPipe[0], STDIN_FILENO);
+        dup2(outPipe[1], STDOUT_FILENO);
+        close(inPipe[0]);
+        close(inPipe[1]);
+        close(outPipe[0]);
+        close(outPipe[1]);
         if (chdir(cwd.c_str()) != 0) _exit(126);
         std::vector<char*> argv;
         argv.push_back(const_cast<char*>(exe.c_str()));
@@ -449,15 +465,13 @@ std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe,
         execv(exe.c_str(), argv.data());
         _exit(127);
     }
-    if (pipes) {
-        close(inPipe[0]);
-        close(outPipe[1]);
-        child->input = inPipe[1];
-        child->output = outPipe[0];
-    }
+    close(inPipe[0]);
+    close(outPipe[1]);
+    child->input = inPipe[1];
+    child->output = outPipe[0];
     child->pid = pid;
 #endif
-    if (pipes) child->startReader();
+    child->startReader();
     hostLog("spawned %s: %s (in %s)", id.c_str(), exe.c_str(), cwd.c_str());
     return child;
 }
@@ -479,10 +493,10 @@ std::unique_ptr<Child> spawnEngine(const std::string& id)
         args.push_back("--title");
     } else {
         const CollectionChapter* chapter = findChapter(id);
-        if (chapter == nullptr || chapter->classic) return nullptr;
+        if (chapter == nullptr) return nullptr;
         dir = joinPath(gRoot, chapter->dir);
     }
-    return spawnChild(id, joinPath(dir, gEngineExe), dir, args, true);
+    return spawnChild(id, joinPath(dir, gEngineExe), dir, args);
 }
 
 // Waits for READY from a freshly started child. False if it died or timed out.
@@ -501,215 +515,64 @@ bool waitReady(Child& child, int timeoutMs)
     return false;
 }
 
-#ifdef _WIN32
-// A black, never-focused window. While a classic chapter is in front it sits
-// directly behind the game's window: classic engines stop drawing a good half
-// second before they close their window, and an undrawn window shows whatever
-// is behind it. Once the game's window has gone it moves on top, until the
-// title is back. If the player switches away from the game it gets out of
-// the way.
-enum class Cover {
-    Hidden,
-    Behind,
-    OnTop,
-};
-
-HWND gCover = nullptr;
-Cover gCoverState = Cover::Hidden;
-
-void pumpMessages()
+// Reads the chapter list and the folder layout from collection.ini.
+bool loadCollection(const char* iniPath)
 {
-    MSG message;
-    while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&message);
-        DispatchMessageA(&message);
+    Config config;
+    if (!configInit(&config)) return false;
+    if (!configRead(&config, iniPath, false)) {
+        configFree(&config);
+        return false;
     }
-}
 
-void setCover(Cover state, HWND game)
-{
-    if (state != Cover::Hidden && gCover == nullptr) {
-        WNDCLASSA windowClass;
-        memset(&windowClass, 0, sizeof(windowClass));
-        windowClass.lpfnWndProc = DefWindowProcA;
-        windowClass.hInstance = GetModuleHandleA(nullptr);
-        windowClass.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
-        windowClass.lpszClassName = "FalloutClassicCover";
-        RegisterClassA(&windowClass);
-        gCover = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            "FalloutClassicCover", "", WS_POPUP,
-            0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
-            nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
-        gCoverState = Cover::Hidden;
-    }
-    if (gCover == nullptr) return;
+    gRoot = directoryOf(iniPath);
+    char* value = nullptr;
+    if (configGetString(&config, "collection", "title_dir", &value)) gTitleDir = value;
+    if (configGetString(&config, "collection", "engine_exe", &value)) gEngineExe = value;
 
-    const UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-    switch (state) {
-    case Cover::Hidden:
-        if (gCoverState != Cover::Hidden) ShowWindow(gCover, SW_HIDE);
-        break;
-    case Cover::Behind:
-        // Re-placed whenever something has come between it and the game.
-        if (gCoverState != Cover::Behind || GetWindow(game, GW_HWNDNEXT) != gCover) {
-            if (gCoverState == Cover::OnTop) SetWindowPos(gCover, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
-            SetWindowPos(gCover, game, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-        }
-        break;
-    case Cover::OnTop:
-        if (gCoverState != Cover::OnTop) SetWindowPos(gCover, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-        break;
-    }
-    if (state != gCoverState) {
-        static const char* const kNames[] = { "hidden", "behind the game", "on top" };
-        hostLog("cover %s", kNames[static_cast<int>(state)]);
-        gCoverState = state;
-    }
-    pumpMessages();
-}
-
-void destroyCover()
-{
-    if (gCover == nullptr) return;
-    DestroyWindow(gCover);
-    gCover = nullptr;
-    gCoverState = Cover::Hidden;
-    pumpMessages();
-    hostLog("cover gone");
-}
-
-// Whether a window belongs to the chapter: its own process, or anything else
-// in its job.
-bool windowIsChapter(Child& child, HWND window)
-{
-    DWORD pid = 0;
-    GetWindowThreadProcessId(window, &pid);
-    if (pid == 0) return false;
-    if (pid == GetProcessId(child.process)) return true;
-    if (child.job == nullptr) return false;
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (process == nullptr) return false;
-    BOOL inJob = FALSE;
-    IsProcessInJob(process, child.job, &inJob);
-    CloseHandle(process);
-    return inJob != FALSE;
-}
-
-struct WindowSearch {
-    Child* child;
-    HWND found;
-};
-
-BOOL CALLBACK findChapterWindowProc(HWND window, LPARAM param)
-{
-    WindowSearch* search = reinterpret_cast<WindowSearch*>(param);
-    if (window != gCover && IsWindowVisible(window) && windowIsChapter(*search->child, window)) {
-        search->found = window;
-        return FALSE;
-    }
-    return TRUE;
-}
-
-// The chapter's front-most visible top-level window, or nullptr.
-HWND findChapterWindow(Child& child)
-{
-    WindowSearch search = { &child, nullptr };
-    EnumWindows(findChapterWindowProc, reinterpret_cast<LPARAM>(&search));
-    return search.found;
-}
-
-// One line describing the chapter's window, for the log when it changes.
-std::string describeChapterWindow(HWND window)
-{
-    if (window == nullptr) return "none";
-    RECT rect;
-    GetWindowRect(window, &rect);
-    DWORD pid = 0;
-    GetWindowThreadProcessId(window, &pid);
-    char text[160];
-    snprintf(text, sizeof(text), "pid %lu %s%s %ld,%ld %ldx%ld", pid,
-        IsIconic(window) ? "minimized" : "shown",
-        GetForegroundWindow() == window ? " foreground" : "",
-        rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-    return text;
-}
-#else
-void pumpMessages() { }
-void destroyCover() { }
-#endif
-
-// Waits for a classic chapter's window to come up (or the game to quit), so
-// the title's loading card can stay on screen until then. False if it never
-// showed one.
-bool waitForWindow(Child& child, int timeoutMs)
-{
-#ifdef _WIN32
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-    while (std::chrono::steady_clock::now() < deadline && child.alive()) {
-        if (findChapterWindow(child) != nullptr) {
-            // Give it a moment to put its first frame up.
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            hostLog("%s window is up", child.id.c_str());
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    hostLog("%s showed no window", child.id.c_str());
-    return false;
-#else
-    // No portable way to see another process's window: a short pause.
-    auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs < 1000 ? timeoutMs : 1000);
-    while (std::chrono::steady_clock::now() < until && child.alive()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    return false;
-#endif
-}
-
-// Waits for a classic chapter to end, keeping the cover where it needs to be.
-// A game whose window has been gone for a while but whose process lingers is
-// left to finish on its own, so a hung exit cannot hold a black screen up.
-void waitForClassic(Child& child, bool sawWindow)
-{
-#ifdef _WIN32
-    std::string last;
-    auto goneSince = std::chrono::steady_clock::time_point();
-    while (child.alive()) {
-        HWND game = findChapterWindow(child);
-        std::string state = describeChapterWindow(game);
-        if (state != last) {
-            hostLog("%s window: %s", child.id.c_str(), state.c_str());
-            last = state;
-        }
-        if (sawWindow) {
-            HWND foreground = GetForegroundWindow();
-            if (game == nullptr) {
-                auto now = std::chrono::steady_clock::now();
-                if (goneSince == std::chrono::steady_clock::time_point()) goneSince = now;
-                if (now - goneSince > std::chrono::seconds(8)) {
-                    hostLog("%s is still running with no window, not waiting for it", child.id.c_str());
-                    return;
-                }
-                setCover(Cover::OnTop, nullptr);
-            } else {
-                goneSince = std::chrono::steady_clock::time_point();
-                bool inFront = !IsIconic(game) && foreground != nullptr && (foreground == game || windowIsChapter(child, foreground));
-                setCover(inFront ? Cover::Behind : Cover::Hidden, game);
+    gChapters.clear();
+    char* list = nullptr;
+    if (configGetString(&config, "collection", "chapters", &list)) {
+        std::string ids = list;
+        size_t start = 0;
+        while (start <= ids.size()) {
+            size_t comma = ids.find(',', start);
+            std::string id = ids.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+            while (!id.empty() && id.front() == ' ') id.erase(0, 1);
+            while (!id.empty() && id.back() == ' ') id.pop_back();
+            if (!id.empty()) {
+                CollectionChapter chapter;
+                chapter.id = id;
+                if (configGetString(&config, id.c_str(), "name", &value)) chapter.name = value;
+                if (configGetString(&config, id.c_str(), "when", &value)) chapter.when = value;
+                if (configGetString(&config, id.c_str(), "blurb", &value)) chapter.blurb = value;
+                if (configGetString(&config, id.c_str(), "dir", &value)) chapter.dir = value;
+                gChapters.push_back(chapter);
             }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }
-#else
-    (void)sawWindow;
-    while (child.alive()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    configFree(&config);
+    return true;
+}
+
+// Starts an engine and waits until it has loaded. An engine that does not get
+// that far is ended here: one left running would keep its pipe open, and the
+// host would wait on it for good.
+std::unique_ptr<Child> startEngine(const std::string& id)
+{
+    std::unique_ptr<Child> child = spawnEngine(id);
+    if (child != nullptr && !waitReady(*child, kReadyTimeoutMs)) {
+        child->kill();
+        child = nullptr;
     }
-#endif
+    if (child == nullptr) hostLog("could not start %s", id.c_str());
+    return child;
 }
 
 } // namespace
-
-// ---------------------------------------------------------------------------
 
 void collectionParseCommandLine(int argc, char** argv)
 {
@@ -741,7 +604,7 @@ void collectionParseCommandLine(int argc, char** argv)
     if (!gIniPath.empty()) {
         // Children change directory, so everything is absolute from here on.
         gIniPath = absolutePath(gIniPath);
-        collectionLoad(gIniPath.c_str());
+        loadCollection(gIniPath.c_str());
     }
 }
 
@@ -750,58 +613,11 @@ bool collectionIsHandoff() { return gHandoff; }
 bool collectionIsTitle() { return gTitle; }
 bool collectionHostGone() { return gHandoff && gHostGone; }
 const std::vector<CollectionChapter>& collectionChapters() { return gChapters; }
-const std::string& collectionRoot() { return gRoot; }
-std::string collectionPath(const std::string& relative) { return joinPath(gRoot, relative); }
-
-bool collectionLoad(const char* iniPath)
-{
-    Config config;
-    if (!configInit(&config)) return false;
-    if (!configRead(&config, iniPath, false)) {
-        configFree(&config);
-        return false;
-    }
-
-    gRoot = directoryOf(iniPath);
-    char* value = nullptr;
-    if (configGetString(&config, "collection", "title_dir", &value)) gTitleDir = value;
-    if (configGetString(&config, "collection", "engine_exe", &value)) gEngineExe = value;
-
-    gChapters.clear();
-    char* list = nullptr;
-    if (configGetString(&config, "collection", "chapters", &list)) {
-        std::string ids = list;
-        size_t start = 0;
-        while (start <= ids.size()) {
-            size_t comma = ids.find(',', start);
-            std::string id = ids.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-            while (!id.empty() && id.front() == ' ') id.erase(0, 1);
-            while (!id.empty() && id.back() == ' ') id.pop_back();
-            if (!id.empty()) {
-                CollectionChapter chapter;
-                chapter.id = id;
-                if (configGetString(&config, id.c_str(), "name", &value)) chapter.name = value;
-                if (configGetString(&config, id.c_str(), "when", &value)) chapter.when = value;
-                if (configGetString(&config, id.c_str(), "blurb", &value)) chapter.blurb = value;
-                if (configGetString(&config, id.c_str(), "dir", &value)) chapter.dir = value;
-                chapter.exe = gEngineExe;
-                if (configGetString(&config, id.c_str(), "exe", &value)) chapter.exe = value;
-                if (configGetString(&config, id.c_str(), "engine", &value)) chapter.classic = strcmp(value, "classic") == 0;
-                if (configGetString(&config, id.c_str(), "classic_exe", &value)) chapter.classicExe = value;
-                gChapters.push_back(chapter);
-            }
-            if (comma == std::string::npos) break;
-            start = comma + 1;
-        }
-    }
-
-    configFree(&config);
-    return true;
-}
 
 void collectionStartIo()
 {
     if (!gHandoff) return;
+    ignoreBrokenPipe();
     std::thread(readCommands).detach();
 }
 
@@ -809,10 +625,8 @@ void collectionWaitForShow()
 {
     if (!gHandoff || gSdlWindow == nullptr) return;
 
-    // No time limit: a title loaded behind a classic chapter waits for as
-    // long as that game runs. The host gives up on children that never get
-    // this far. If the host dies, a chapter carries on by itself; a title
-    // could not start anything, so it goes too.
+    // If the host dies, a chapter carries on by itself; a title could not
+    // start anything, so it goes too.
     sendLine("READY");
     while (!gShowRequested && !gExitRequested && !gHostGone) {
         SDL_PumpEvents();
@@ -824,8 +638,8 @@ void collectionWaitForShow()
 
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     SDL_ShowWindow(gSdlWindow);
-    // After a classic chapter nobody hands this process the foreground, so
-    // take it the forceful way.
+    // The first title, and the one that follows a chapter that died, have
+    // nobody to hand them the foreground, so take it the forceful way.
     SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
     SDL_RaiseWindow(gSdlWindow);
     renderPresent();
@@ -852,7 +666,7 @@ void collectionWaitForShow()
 #endif
 }
 
-bool collectionSwitchTo(const std::string& id, bool originalEngine)
+bool collectionSwitchTo(const std::string& id)
 {
     if (!gHandoff || gHostGone) return false;
 
@@ -863,7 +677,7 @@ bool collectionSwitchTo(const std::string& id, bool originalEngine)
     // Let the next chapter's window take the foreground from us.
     AllowSetForegroundWindow(ASFW_ANY);
 #endif
-    sendLine("SWITCH " + id + (originalEngine ? " classic" : ""));
+    sendLine("SWITCH " + id);
 
     while (!gExitRequested && !gFailRequested && !gHostGone) {
         SDL_PumpEvents();
@@ -887,7 +701,7 @@ void collectionQuit()
     sendLine("QUIT");
 }
 
-// "Fallout Classic.ini" holds one line, last=<id>, as the old launcher wrote it.
+// "Fallout Classic.ini" holds one line, last=<id>.
 std::string collectionLastChapter()
 {
     FILE* stream = fopen(joinPath(gRoot, "Fallout Classic.ini").c_str(), "rb");
@@ -913,37 +727,44 @@ void collectionRememberChapter(const std::string& id)
 
 int collectionHostMain()
 {
-#ifdef _WIN32
-    // The cover window is sized in real pixels.
-    SetProcessDPIAware();
-#endif
+    ignoreBrokenPipe();
 
     std::string logPath = joinPath(gRoot, "fallout-classic.log");
     gHostLog = fopen(logPath.c_str(), "w");
+    if (gHostLog != nullptr) {
+        // Engines are started with handle inheritance; the log is not theirs.
+#ifdef _WIN32
+        SetHandleInformation(reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(gHostLog))), HANDLE_FLAG_INHERIT, 0);
+#else
+        closeOnExec(fileno(gHostLog));
+#endif
+    }
     hostLog("host: %s, %zu chapters, title dir %s", gIniPath.c_str(), gChapters.size(), gTitleDir.c_str());
 
-    std::unique_ptr<Child> current = spawnEngine(kTitleId);
-    if (current == nullptr || !waitReady(*current, 180000)) {
-        hostLog("title did not start");
-        if (current != nullptr) current->kill();
-        return 1;
-    }
+    std::unique_ptr<Child> current = startEngine(kTitleId);
+    if (current == nullptr) return 1;
     current->send("SHOW");
 
     while (true) {
         std::string line;
         bool gotLine = current->popLine(line);
-        if (!gotLine) {
-            if (!current->alive()) {
+        if (!gotLine && !current->alive()) {
+            // Its last line (QUIT from a closed window) may still be on its
+            // way through the reader.
+            current->finishReading();
+            gotLine = current->popLine(line);
+            if (!gotLine) {
                 // Closed or crashed without asking: from the title that ends the
                 // session, from a chapter it falls back to the title.
                 hostLog("%s exited without a request", current->id.c_str());
                 if (current->id == kTitleId) break;
-                current = spawnEngine(kTitleId);
-                if (current == nullptr || !waitReady(*current, 180000)) break;
+                current = startEngine(kTitleId);
+                if (current == nullptr) break;
                 current->send("SHOW");
                 continue;
             }
+        }
+        if (!gotLine) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
@@ -957,63 +778,8 @@ int collectionHostMain()
 
         if (line.rfind("SWITCH ", 0) != 0) continue;
         std::string target = line.substr(7);
-        bool originalEngine = false;
-        size_t space = target.find(' ');
-        if (space != std::string::npos) {
-            originalEngine = target.substr(space + 1) == "classic";
-            target.erase(space);
-        }
-        const CollectionChapter* chapter = findChapter(target);
-
-        std::string classicExe;
-        if (chapter != nullptr && chapter->classic) {
-            classicExe = chapter->exe;
-        } else if (chapter != nullptr && originalEngine && !chapter->classicExe.empty()) {
-            classicExe = chapter->classicExe;
-        }
-
-        if (!classicExe.empty()) {
-            // A classic exe cannot take part in the handoff, so the title's
-            // loading card stays up until the game's window does. The handoff
-            // processes hold none of the single-instance locks the classic
-            // exes check, so both can run at once.
-            std::string dir = joinPath(gRoot, chapter->dir);
-            std::unique_ptr<Child> classic = spawnChild(target, joinPath(dir, classicExe), dir, {}, false);
-            if (classic == nullptr) {
-                current->send("FAIL");
-                continue;
-            }
-            bool sawWindow = waitForWindow(*classic, 60000);
-            current->send("EXIT");
-            if (!current->waitExit(15000)) current->kill();
-
-            // Load the next title now, hidden, so it is on screen the moment
-            // the game closes instead of after a desktop-coloured pause.
-            current = spawnEngine(kTitleId);
-            bool titleReady = current != nullptr && waitReady(*current, 180000);
-            waitForClassic(*classic, sawWindow);
-            hostLog("%s finished", target.c_str());
-            if (!titleReady || !current->alive()) {
-                hostLog("title was not ready, starting it again");
-                if (current != nullptr) current->kill();
-                current = spawnEngine(kTitleId);
-                if (current == nullptr || !waitReady(*current, 180000)) break;
-            }
-            current->send("SHOW");
-            // The title raises itself under the topmost cover; give it a
-            // moment before taking the cover away.
-            for (int index = 0; index < 20; index++) {
-                pumpMessages();
-                std::this_thread::sleep_for(std::chrono::milliseconds(15));
-            }
-            destroyCover();
-            continue;
-        }
-
-        std::unique_ptr<Child> next = spawnEngine(target);
-        if (next == nullptr || !waitReady(*next, 180000)) {
-            hostLog("could not start %s", target.c_str());
-            if (next != nullptr) next->kill();
+        std::unique_ptr<Child> next = startEngine(target);
+        if (next == nullptr) {
             current->send("FAIL");
             continue;
         }
@@ -1027,7 +793,6 @@ int collectionHostMain()
         current = std::move(next);
     }
 
-    destroyCover();
     hostLog("host done");
     if (gHostLog != nullptr) fclose(gHostLog);
     return 0;

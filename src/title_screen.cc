@@ -2,8 +2,6 @@
 
 #include <string.h>
 
-#include <SDL.h>
-
 #include <string>
 #include <vector>
 
@@ -11,7 +9,6 @@
 #include "collection.h"
 #include "color.h"
 #include "draw.h"
-#include "game.h"
 #include "game_sound.h"
 #include "input.h"
 #include "kb.h"
@@ -44,7 +41,6 @@ struct Row {
     std::string name;
     std::string when;
     std::string blurb;
-    bool hasOriginalEngine = false;
     FrmImage preview;
     Rect hit;
 };
@@ -109,14 +105,12 @@ std::vector<std::string> wrap(const std::string& text, int font, int maxWidth)
     return lines;
 }
 
-void draw(std::vector<Row>& rows, int selected, int pressed)
+void draw(const std::vector<Row>& rows, int selected, int pressed)
 {
     memcpy(gBuffer, gBackground.data(), gBackground.size());
 
     const Row& current = rows[selected];
-    if (current.preview.isLocked()) {
-        blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
-    }
+    blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
 
     if (!current.id.empty()) {
         int y = gOriginY + kPreviewY + kPreviewHeight + 16;
@@ -125,9 +119,6 @@ void draw(std::vector<Row>& rows, int selected, int pressed)
         for (const std::string& line : wrap(current.blurb, kTextFont, kPreviewWidth)) {
             drawText(line, gOriginX + kPreviewX, y, kTextFont, COLOR_LIGHT_GREEN_3);
             y += 13;
-        }
-        if (current.hasOriginalEngine) {
-            drawText("Hold Ctrl when choosing to play it on the original engine.", gOriginX + kPreviewX, y + 8, kTextFont, COLOR_GREY);
         }
     }
 
@@ -188,7 +179,6 @@ void titleScreenRun()
         row.name = chapter.name;
         row.when = chapter.when;
         row.blurb = chapter.blurb;
-        row.hasOriginalEngine = !chapter.classicExe.empty();
         std::string thumb = "art\\fc\\thumb_" + chapter.id + ".png";
         row.preview.lock(thumb.c_str());
     }
@@ -250,24 +240,18 @@ void titleScreenRun()
             draw(rows, --selected, -1);
         } else if (key == KEY_ARROW_DOWN && selected + 1 < static_cast<int>(rows.size())) {
             draw(rows, ++selected, -1);
-        } else if (key == KEY_RETURN || key == KEY_CTRL_J) {
+        } else if (key == KEY_RETURN) {
             chosen = selected;
         } else if (key >= '1' && key < '1' + static_cast<int>(rows.size()) - 1) {
             chosen = key - '1';
         } else if (collectionHostGone()) {
             // Nothing can be started without the host.
             break;
-        } else if (key == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-            // Escape, or the window was closed.
-            _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+        } else if (key == KEY_ESCAPE) {
             chosen = static_cast<int>(rows.size()) - 1;
         }
 
         if (chosen != -1) {
-            // Ctrl+Enter arrives as Ctrl+J, which says Ctrl was down even if
-            // it is already up by the time this frame reads the key.
-            bool ctrl = key == KEY_CTRL_J || (SDL_GetModState() & KMOD_CTRL) != 0;
-            bool originalEngine = rows[chosen].hasOriginalEngine && ctrl;
             soundPlayFile("nmselec1");
             draw(rows, chosen, chosen);
             mouseHideCursor();
@@ -280,7 +264,7 @@ void titleScreenRun()
 
             // Only comes back if the host could not start the chapter.
             collectionRememberChapter(rows[chosen].id);
-            collectionSwitchTo(rows[chosen].id, originalEngine);
+            collectionSwitchTo(rows[chosen].id);
             selected = chosen;
             draw(rows, selected, -1);
             paletteFadeTo(_cmap);
