@@ -42,6 +42,8 @@ namespace {
 
 constexpr char kPrefix[] = "@@FC ";
 constexpr char kTitleId[] = "title";
+// Loading a chapter took minutes on a machine whose renderer ran at 1 FPS.
+constexpr int kReadyTimeoutMs = 180000;
 
 bool gHost = false;
 bool gHandoff = false;
@@ -508,6 +510,20 @@ bool waitReady(Child& child, int timeoutMs)
     return false;
 }
 
+// Starts an engine and waits until it has loaded. An engine that does not get
+// that far is ended here: one left running would keep its pipe open, and the
+// host would wait on it for good.
+std::unique_ptr<Child> startEngine(const std::string& id)
+{
+    std::unique_ptr<Child> child = spawnEngine(id);
+    if (child != nullptr && !waitReady(*child, kReadyTimeoutMs)) {
+        child->kill();
+        child = nullptr;
+    }
+    if (child == nullptr) hostLog("could not start %s", id.c_str());
+    return child;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -723,12 +739,8 @@ int collectionHostMain()
     }
     hostLog("host: %s, %zu chapters, title dir %s", gIniPath.c_str(), gChapters.size(), gTitleDir.c_str());
 
-    std::unique_ptr<Child> current = spawnEngine(kTitleId);
-    if (current == nullptr || !waitReady(*current, 180000)) {
-        hostLog("title did not start");
-        if (current != nullptr) current->kill();
-        return 1;
-    }
+    std::unique_ptr<Child> current = startEngine(kTitleId);
+    if (current == nullptr) return 1;
     current->send("SHOW");
 
     while (true) {
@@ -740,8 +752,8 @@ int collectionHostMain()
                 // session, from a chapter it falls back to the title.
                 hostLog("%s exited without a request", current->id.c_str());
                 if (current->id == kTitleId) break;
-                current = spawnEngine(kTitleId);
-                if (current == nullptr || !waitReady(*current, 180000)) break;
+                current = startEngine(kTitleId);
+                if (current == nullptr) break;
                 current->send("SHOW");
                 continue;
             }
@@ -758,10 +770,8 @@ int collectionHostMain()
 
         if (line.rfind("SWITCH ", 0) != 0) continue;
         std::string target = line.substr(7);
-        std::unique_ptr<Child> next = spawnEngine(target);
-        if (next == nullptr || !waitReady(*next, 180000)) {
-            hostLog("could not start %s", target.c_str());
-            if (next != nullptr) next->kill();
+        std::unique_ptr<Child> next = startEngine(target);
+        if (next == nullptr) {
             current->send("FAIL");
             continue;
         }
