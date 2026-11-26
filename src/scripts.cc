@@ -1743,8 +1743,13 @@ int scriptExecProc(int sid, ScriptProc proc)
     // TODO: vanilla cached this before interpreting the program
     int procedureIndex = script->procs[proc];
     if (procedureIndex == 0) {
+        // sfall 5: ExecuteStartFix. A script without the procedure is not run
+        // at all, its start is left alone.
+        bool executeStartFix = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "execute_start_fix", &executeStartFix, false);
+
         // Fixme: hook receives `proc` which is wrong in this context
-        procedureIndex = script->procs[SCRIPT_PROC_START];
+        procedureIndex = executeStartFix ? 0 : script->procs[SCRIPT_PROC_START];
         if (procedureIndex == 0) {
             procedureIndex = -1;
         }
