@@ -255,6 +255,9 @@ struct ScriptContextRef {
     ScriptContextKind kind;
     Script* script = nullptr;
     DetachedScriptContext* detached = nullptr;
+    // The set_self object this lookup took; |script| is then its script, or a
+    // stand-in with sid -1 whose self and target are this object.
+    Object* overrideSelf = nullptr;
 };
 
 extern const char* gScriptProcNames[SCRIPT_PROC_COUNT];
@@ -283,12 +286,14 @@ void scriptsResetUniqueObjectIdCounter();
 void scriptsRestoreUniqueObjectIdCounter(int savedCounter);
 int scriptGetSid(Program* program);
 Object* scriptGetSelf(Program* program);
+Object* scriptGetOwnSelf(Program* program);
 bool scriptDetachedContextRegister(Program* program, DetachedScriptOwnerKind ownerKind);
 void scriptDetachedContextUnregister(Program* program);
 bool scriptDetachedContextSetFixedParam(Program* program, int fixedParam);
 bool scriptContextResolve(Program* program, ScriptContextRef* out);
+bool scriptContextLookUp(Program* program, ScriptContextRef* out, int lookups = 1);
+Object* scriptContextGetSelf(Program* program, const ScriptContextRef& context);
 bool scriptContextSetOverrideSelf(Program* program, Object* object);
-bool scriptContextConsumeOverrideSelf(Program* program, Object** objectPtr);
 bool scriptContextSetReturnValue(Program* program, int value);
 bool scriptContextTakeReturnValue(Program* program, int* valuePtr);
 bool scriptContextGetLocalVar(Program* program, int variable, ProgramValue& value);

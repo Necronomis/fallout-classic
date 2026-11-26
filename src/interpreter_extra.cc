@@ -414,6 +414,32 @@ static int tileIsVisible(int tile)
     return rectIntersection(&tileRect, &screenRect, &tileRect) == 0;
 }
 
+// The script an opcode reads and writes (scr_find_sid_from_program and
+// scr_ptr): set_self's when one is pending, else the program's own; nullptr
+// for a global or hook script without set_self.
+static Script* opcodeScript(Program* program)
+{
+    ScriptContextRef context;
+    if (!scriptContextLookUp(program, &context) || context.kind != ScriptContextKind::NormalScript) {
+        return nullptr;
+    }
+
+    return context.script;
+}
+
+// Whether |object| is the calling program's own, whose destruction stops the
+// program (PROGRAM_FLAG_CHILD_SPAWN). The opcode's self lookup still takes a
+// set_self count, but set_self does not change the answer: sfall compared
+// with the override, which stopped for good a script that destroyed
+// set_self's object (a global script, or one whose own object lives on) and
+// let a script that destroyed its own object under set_self run on.
+static bool opcodeIsOwnSelf(Program* program, Object* object)
+{
+    ScriptContextRef context;
+    scriptContextLookUp(program, &context);
+    return object != nullptr && object == scriptGetOwnSelf(program);
+}
+
 // 0x45409C correctFidForRemovedItem
 int correctFidForRemovedItem(Object* critter, Object* item, ObjectFlags flags)
 {
@@ -609,10 +635,8 @@ static void opRollVsSkill(Program* program)
     Roll roll = Roll::CriticalFailure;
     if (object != nullptr) {
         if (ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
-            int sid = scriptGetSid(program);
-
-            Script* script;
-            if (scriptGetScript(sid, &script) != -1) {
+            Script* script = opcodeScript(program);
+            if (script != nullptr) {
                 roll = skillRoll(object, skill, modifier, &(script->howMuch));
             }
         }
@@ -647,10 +671,8 @@ static void opDoCheck(Program* program)
 
     Roll roll = Roll::CriticalFailure;
     if (object != nullptr) {
-        int sid = scriptGetSid(program);
-
-        Script* script;
-        if (scriptGetScript(sid, &script) != -1) {
+        Script* script = opcodeScript(program);
+        if (script != nullptr) {
             switch (stat) {
             case STAT_STRENGTH:
             case STAT_PERCEPTION:
@@ -725,10 +747,8 @@ static void opHowMuch(Program* program)
 
     int result = 0;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         result = script->howMuch;
     } else {
         scriptPredefinedError(program, "how_much", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -966,7 +986,7 @@ static void opDestroyObject(Program* program)
         }
     }
 
-    bool isSelf = object == scriptGetSelf(program);
+    bool isSelf = opcodeIsOwnSelf(program, object);
 
     if (ProtoId(object).objectType() == OBJ_TYPE_CRITTER) {
         _combat_delete_critter(object);
@@ -1030,10 +1050,8 @@ static void opDisplayMsg(Program* program)
 // 0x455430 op_script_overrides
 static void opScriptOverrides(Program* program)
 {
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         script->scriptOverrides = 1;
     } else {
         scriptPredefinedError(program, "script_overrides", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -1083,12 +1101,7 @@ static void opTileContainsObjectWithPid(Program* program)
 // 0x455600 op_self_obj
 static void opGetSelf(Program* program)
 {
-    Object* object = nullptr;
-    if (!scriptContextConsumeOverrideSelf(program, &object)) {
-        object = scriptGetSelf(program);
-    }
-
-    programStackPushPointer(program, object);
+    programStackPushPointer(program, scriptGetSelf(program));
 }
 
 // source_obj
@@ -1097,10 +1110,8 @@ static void opGetSource(Program* program)
 {
     Object* object = nullptr;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         object = script->source;
     } else {
         scriptPredefinedError(program, "source_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -1115,10 +1126,8 @@ static void opGetTarget(Program* program)
 {
     Object* object = nullptr;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         object = script->target;
     } else {
         scriptPredefinedError(program, "target_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -1142,10 +1151,8 @@ static void opGetObjectBeingUsed(Program* program)
 {
     Object* object = nullptr;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         object = script->target;
     } else {
         scriptPredefinedError(program, "obj_being_used_with", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -1250,10 +1257,8 @@ static void opGetScriptAction(Program* program)
 {
     int action = 0;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         action = script->action;
     } else {
         scriptPredefinedError(program, "script_action", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -1346,15 +1351,15 @@ static void opAnimateStand(Program* program)
 {
     Object* object = static_cast<Object*>(programStackPopPointer(program));
     if (object == nullptr) {
+        // The 1998 exe looks the script up twice here: for the sid, then
+        // for self.
         ScriptContextRef context;
-        if (!scriptContextResolve(program, &context)) {
+        if (!scriptContextLookUp(program, &context, 2)) {
             scriptPredefinedError(program, "animate_stand_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
             return;
         }
 
-        if (!scriptContextConsumeOverrideSelf(program, &object)) {
-            object = scriptGetSelf(program);
-        }
+        object = scriptContextGetSelf(program, context);
 
         if (object == nullptr) {
             scriptPredefinedError(program, "animate_stand_obj", SCRIPT_ERROR_OBJECT_IS_NULL);
@@ -1375,15 +1380,15 @@ static void opAnimateStandReverse(Program* program)
 {
     Object* object = static_cast<Object*>(programStackPopPointer(program));
     if (object == nullptr) {
+        // The 1998 exe looks the script up twice here: for the sid, then
+        // for self.
         ScriptContextRef context;
-        if (!scriptContextResolve(program, &context)) {
+        if (!scriptContextLookUp(program, &context, 2)) {
             scriptPredefinedError(program, "animate_stand_reverse_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
             return;
         }
 
-        if (!scriptContextConsumeOverrideSelf(program, &object)) {
-            object = scriptGetSelf(program);
-        }
+        object = scriptContextGetSelf(program, context);
 
         if (object == nullptr) {
             scriptPredefinedError(program, "animate_stand_reverse_obj", SCRIPT_ERROR_OBJECT_IS_NULL);
@@ -1416,7 +1421,7 @@ static void opAnimateMoveObjectToTile(Program* program)
     }
 
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (!scriptContextLookUp(program, &context)) {
         scriptPredefinedError(program, "animate_move_obj_to_tile", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
         return;
     }
@@ -1574,18 +1579,16 @@ static void opPickup(Program* program)
     }
 
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (!scriptContextLookUp(program, &context)) {
         scriptPredefinedError(program, "pickup_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
         return;
     }
 
     Object* self = nullptr;
-    if (!scriptContextConsumeOverrideSelf(program, &self)) {
-        if (context.kind == ScriptContextKind::NormalScript) {
-            self = context.script->target;
-        } else {
-            self = scriptGetSelf(program);
-        }
+    if (context.overrideSelf != nullptr) {
+        self = context.overrideSelf;
+    } else if (context.kind == ScriptContextKind::NormalScript) {
+        self = context.script->target;
     }
 
     if (self == nullptr) {
@@ -1607,18 +1610,16 @@ static void opDrop(Program* program)
     }
 
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (!scriptContextLookUp(program, &context)) {
         scriptPredefinedError(program, "drop_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
         return;
     }
 
     Object* self = nullptr;
-    if (!scriptContextConsumeOverrideSelf(program, &self)) {
-        if (context.kind == ScriptContextKind::NormalScript) {
-            self = context.script->target;
-        } else {
-            self = scriptGetSelf(program);
-        }
+    if (context.overrideSelf != nullptr) {
+        self = context.overrideSelf;
+    } else if (context.kind == ScriptContextKind::NormalScript) {
+        self = context.script->target;
     }
 
     if (self == nullptr) {
@@ -1765,23 +1766,18 @@ static void opUseObject(Program* program)
         return;
     }
 
+    // The 1998 exe looks the script up twice here: for the sid, then for
+    // self.
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (!scriptContextLookUp(program, &context, 2)) {
         scriptPredefinedError(program, "use_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
         return;
     }
 
-    Object* self = nullptr;
-    Object* actor = nullptr;
-    if (scriptContextConsumeOverrideSelf(program, &self)) {
-        actor = self;
-    } else {
-        self = scriptGetSelf(program);
-        if (context.kind == ScriptContextKind::NormalScript) {
-            actor = context.script->target;
-        } else {
-            actor = self;
-        }
+    Object* self = scriptContextGetSelf(program, context);
+    Object* actor = self;
+    if (context.overrideSelf == nullptr && context.kind == ScriptContextKind::NormalScript) {
+        actor = context.script->target;
     }
 
     if (self == nullptr) {
@@ -1891,11 +1887,7 @@ static void opAttackComplex(Program* program)
     // SFALL: set_self names the attacker, as sfall's override of
     // scr_find_obj_from_program (0x4A39AC) does for this opcode too. A global
     // script makes a critter attack this way (EcCo's drugged NPCs).
-    Object* self = nullptr;
-    if (!scriptContextConsumeOverrideSelf(program, &self)) {
-        self = scriptGetSelf(program);
-    }
-
+    Object* self = scriptGetSelf(program);
     if (self == nullptr) {
         program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
         return;
@@ -2026,8 +2018,16 @@ static void opStartGameDialog(Program* program)
         }
     }
 
-    gGameDialogSid = scriptGetSid(program);
-    gGameDialogSpeaker = scriptGetSelf(program);
+    // The 1998 exe looks the script up twice here: for the sid, then for the
+    // speaker.
+    ScriptContextRef context;
+    if (scriptContextLookUp(program, &context, 2) && context.kind == ScriptContextKind::NormalScript) {
+        gGameDialogSid = context.script->sid;
+        gGameDialogSpeaker = scriptContextGetSelf(program, context);
+    } else {
+        gGameDialogSid = -1;
+        gGameDialogSpeaker = nullptr;
+    }
     _gdialogInitFromScript(gGameDialogHeadFrmId, static_cast<HeadFidget>(gGameDialogReactionOrFidget));
 }
 
@@ -2430,8 +2430,7 @@ static void opKillCritter(Program* program)
 
     program->flags |= PROGRAM_FLAG_CHILD_CALL;
 
-    Object* self = scriptGetSelf(program);
-    bool isSelf = self == object;
+    bool isSelf = opcodeIsOwnSelf(program, object);
 
     reg_anim_clear(object);
     _combat_delete_critter(object);
@@ -2607,7 +2606,7 @@ static void opCritterDamage(Program* program)
         return;
     }
 
-    Object* self = scriptGetSelf(program);
+    bool isSelf = opcodeIsOwnSelf(program, object);
     if (object->data.critter.combat.whoHitMeCid == -1) {
         object->data.critter.combat.whoHitMe = nullptr;
     }
@@ -2619,7 +2618,7 @@ static void opCritterDamage(Program* program)
 
     program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
 
-    if (self == object) {
+    if (isSelf) {
         program->flags |= PROGRAM_FLAG_CHILD_SPAWN;
     }
 }
@@ -2773,11 +2772,14 @@ static void opGetFixedParam(Program* program)
 {
     int fixedParam = 0;
 
+    // set_self's stand-in for an object without a script holds no fixed_param
+    // of its own: a global script's answers with its timer's, as sfall's one
+    // override struct does.
     ScriptContextRef context;
-    if (scriptContextResolve(program, &context)) {
-        if (context.kind == ScriptContextKind::NormalScript) {
+    if (scriptContextLookUp(program, &context)) {
+        if (context.script != nullptr && context.script->sid != -1) {
             fixedParam = context.script->fixedParam;
-        } else {
+        } else if (context.detached != nullptr) {
             fixedParam = context.detached->fixedParam;
         }
     } else {
@@ -2824,7 +2826,12 @@ static void opGameDialogSystemEnter(Program* program)
         return;
     }
 
-    gGameDialogSpeaker = scriptGetSelf(program);
+    // The 1998 exe looks self up again for the speaker. That lookup takes a
+    // set_self count, but the speaker is the self found above.
+    ScriptContextRef speakerLookup;
+    scriptContextLookUp(program, &speakerLookup);
+
+    gGameDialogSpeaker = self;
 }
 
 // action_being_used
@@ -2833,10 +2840,8 @@ static void opGetActionBeingUsed(Program* program)
 {
     int action = -1;
 
-    int sid = scriptGetSid(program);
-
-    Script* script;
-    if (scriptGetScript(sid, &script) != -1) {
+    Script* script = opcodeScript(program);
+    if (script != nullptr) {
         action = script->actionBeingUsed;
     } else {
         scriptPredefinedError(program, "action_being_used", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
@@ -4667,8 +4672,7 @@ static void opDestroyMultipleObjects(Program* program)
     int quantity = programStackPopInteger(program);
     Object* object = static_cast<Object*>(programStackPopPointer(program));
 
-    Object* self = scriptGetSelf(program);
-    bool isSelf = self == object;
+    bool isSelf = opcodeIsOwnSelf(program, object);
 
     int result = 0;
 
@@ -4735,16 +4739,15 @@ static void opUseObjectOnObject(Program* program)
         return;
     }
 
+    // The 1998 exe looks the script up twice here: for self, then for the
+    // sid.
     ScriptContextRef context;
-    if (!scriptContextResolve(program, &context)) {
+    if (!scriptContextLookUp(program, &context, 2)) {
         scriptPredefinedError(program, "use_obj_on_obj", SCRIPT_ERROR_CANT_MATCH_PROGRAM_TO_SID);
         return;
     }
 
-    Object* self = nullptr;
-    if (!scriptContextConsumeOverrideSelf(program, &self)) {
-        self = scriptGetSelf(program);
-    }
+    Object* self = scriptContextGetSelf(program, context);
 
     if (self == nullptr) {
         scriptPredefinedError(program, "use_obj_on_obj", SCRIPT_ERROR_OBJECT_IS_NULL);
