@@ -333,6 +333,7 @@ namespace {
         { kSfallMisc, "FullItemDescInBarter", CONTENT_CONFIG_ITEMS_SECTION, "full_item_desc_in_barter", "0" },
         { kSfallMisc, "WorldMapSlots", CONTENT_CONFIG_WORLDMAP_SECTION, "slots", "0" },
         { kSfallMisc, "WorldMapTimeMod", CONTENT_CONFIG_WORLDMAP_SECTION, "time_mod", "100" },
+        { kSfallMisc, "EncounterCombatSetupFix", CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_combat_setup_fix", "0" },
         { kSfallMisc, "DisableSpecialAreas", CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", "0" },
         { kSfallInterface, "TravelMarkerStyles", CONTENT_CONFIG_WORLDMAP_SECTION, "trail_marker_styles", "" },
 

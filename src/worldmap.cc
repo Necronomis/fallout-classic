@@ -594,7 +594,8 @@ static int wmPartyFindCurSubTile();
 static int wmFindCurSubTileFromPos(int x, int y, SubtileInfo** subtilePtr);
 static int wmFindCurTileFromPos(int x, int y, TileInfo** tilePtr);
 static int wmRndEncounterPick();
-static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount);
+static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount, std::vector<Object*>* critters = nullptr);
+static void wmSetupEncounterCombat(EncounterTableEntry* encounterTableEntry, const std::vector<std::vector<Object*>>& groups);
 static int wmSetupRndNextTileNumInit(Encounter* encounter);
 static int wmSetupRndNextTileNum(Encounter* encounter, EncounterEntry* encounterEntry, int* tilePtr);
 static bool wmEvalConditional(EncounterCondition* encounterCondition, int* critterCountPtr);
@@ -4340,6 +4341,10 @@ int wmSetupRandomEncounter()
         return -1;
     }
 
+    bool encounterCombatSetupFix = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_combat_setup_fix", &encounterCombatSetupFix, false);
+    std::vector<std::vector<Object*>> groups(encounterTableEntry->subEntiesLength);
+
     Object* prevCritter = nullptr;
     for (int index = 0; index < encounterTableEntry->subEntiesLength; index++) {
         EncounterTableSubEntry* encounterTableSubEntry = &(encounterTableEntry->subEntries[index]);
@@ -4365,12 +4370,12 @@ int wmSetupRandomEncounter()
 
         if (critterCount != 0) {
             Object* critter = nullptr;
-            if (wmSetupCritterObjs(encounterTableSubEntry->encounterIndex, &critter, critterCount) == -1) {
+            if (wmSetupCritterObjs(encounterTableSubEntry->encounterIndex, &critter, critterCount, &(groups[index])) == -1) {
                 scriptsRequestWorldMap();
                 return -1;
             }
 
-            if (index > 0) {
+            if (index > 0 && !encounterCombatSetupFix) {
                 if (prevCritter != nullptr) {
                     if (prevCritter != critter) {
                         if (encounterTableEntry->subEntiesLength != 1) {
@@ -4417,12 +4422,111 @@ int wmSetupRandomEncounter()
         }
     }
 
+    if (encounterCombatSetupFix) {
+        wmSetupEncounterCombat(encounterTableEntry, groups);
+    }
+
     return 0;
+}
+
+// sfall 5: EncounterCombatSetupFix. The original sets up a fight only for an
+// entry of exactly two groups, between them whatever joins them, so "A AND B"
+// fight each other and "A AMBUSH Player" starts nothing. Here the joining
+// words are read as worldmap.txt means them: groups joined by AND are one
+// side, FIGHTING and AMBUSH set that side on the next one, the player when
+// it is "Player". sfall 5's source is not known; this follows its ddraw.ini
+// ("a second group of critters" joins an ambush on the player).
+static void wmSetupEncounterCombat(EncounterTableEntry* encounterTableEntry, const std::vector<std::vector<Object*>>& groups)
+{
+    int count = encounterTableEntry->subEntiesLength;
+
+    std::vector<int> sides(count);
+    int side = 0;
+    for (int index = 0; index < count; index++) {
+        sides[index] = side;
+        EncounterSituation situation = encounterTableEntry->subEntries[index].situation;
+        if (situation == ENCOUNTER_SITUATION_FIGHTING || situation == ENCOUNTER_SITUATION_AMBUSH) {
+            side++;
+        }
+    }
+
+    auto members = [&](int side) {
+        std::vector<Object*> critters;
+        for (int index = 0; index < count; index++) {
+            if (sides[index] != side) {
+                continue;
+            }
+
+            if (encounterTableEntry->subEntries[index].encounterIndex == -1) {
+                critters.push_back(gDude);
+            } else {
+                critters.insert(critters.end(), groups[index].begin(), groups[index].end());
+            }
+        }
+        return critters;
+    };
+
+    auto nearest = [](Object* critter, const std::vector<Object*>& enemies) {
+        Object* best = nullptr;
+        int bestDistance = 0;
+        for (Object* enemy : enemies) {
+            int distance = objectGetDistanceBetween(critter, enemy);
+            if (best == nullptr || distance < bestDistance) {
+                best = enemy;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    };
+
+    bool combatRequested = isInCombat();
+    for (int index = 0; index + 1 < count; index++) {
+        EncounterSituation situation = encounterTableEntry->subEntries[index].situation;
+        if (situation != ENCOUNTER_SITUATION_FIGHTING && situation != ENCOUNTER_SITUATION_AMBUSH) {
+            continue;
+        }
+
+        std::vector<Object*> attackers = members(sides[index]);
+        std::vector<Object*> defenders = members(sides[index + 1]);
+        if (attackers.empty() || defenders.empty()) {
+            continue;
+        }
+
+        for (Object* critter : attackers) {
+            if (critter != gDude) {
+                critter->data.critter.combat.whoHitMe = nearest(critter, defenders);
+            }
+        }
+
+        for (Object* critter : defenders) {
+            if (critter != gDude) {
+                critter->data.critter.combat.whoHitMe = nearest(critter, attackers);
+            }
+        }
+
+        Object* attacker = attackers[0];
+        Object* defender = defenders[0];
+        if (!combatRequested && attacker != gDude) {
+            CombatStartData combat;
+            combat.attacker = attacker;
+            combat.defender = defender;
+            combat.actionPointsBonus = 0;
+            combat.accuracyBonus = 0;
+            combat.damageBonus = 0;
+            combat.minDamage = 0;
+            combat.maxDamage = 500;
+            combat.overrideAttackResults = 0;
+
+            _caiSetupTeamCombat(defender, attacker);
+            _scripts_request_combat_locked(&combat);
+            combatRequested = true;
+        }
+    }
 }
 
 // wmSetupCritterObjs
 // 0x4C11FC wmSetupCritterObjs
-static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount)
+static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount, std::vector<Object*>* critters)
 {
     if (encounterIndex == -1) {
         return 0;
@@ -4485,6 +4589,10 @@ static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critt
                 if (ProtoId(encounterEntry->pid).objectType() == OBJ_TYPE_CRITTER) {
                     *critterPtr = object;
                 }
+            }
+
+            if (critters != nullptr && ProtoId(encounterEntry->pid).objectType() == OBJ_TYPE_CRITTER) {
+                critters->push_back(object);
             }
 
             if (encounterEntry->team != -1) {
