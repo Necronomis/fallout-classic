@@ -618,6 +618,7 @@ static int wmMatchWorldPosToArea(int x, int y, City* areaIdxPtr);
 static int wmInterfaceDrawCircleOverlay(CityInfo* cityInfo, CitySizeDescription* citySizeInfo, unsigned char* buffer, int x, int y);
 static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription* citySizeDescription, unsigned char* dest, int x, int y);
 static void wmInterfaceDrawSubTileRectFogged(unsigned char* dest, int width, int height, int pitch);
+static void wmInterfaceDrawSubTileRectDimmed(unsigned char* dest, int width, int height, int pitch, int intensity);
 static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, int x, int y, int a6);
 static int wmDrawCursorStopped();
 static void wmInterfaceDrawTerrainInfo();
@@ -6343,12 +6344,17 @@ static int wmInterfaceDrawCircleOverlay(CityInfo* city, CitySizeDescription* cit
 // 0x4C40A8 wmInterfaceDrawSubTileRectFogged
 static void wmInterfaceDrawSubTileRectFogged(unsigned char* dest, int width, int height, int pitch)
 {
+    wmInterfaceDrawSubTileRectDimmed(dest, width, height, pitch, 75);
+}
+
+static void wmInterfaceDrawSubTileRectDimmed(unsigned char* dest, int width, int height, int pitch, int intensity)
+{
     int skipY = pitch - width;
 
     for (int y = 0; y < height; y++) {
         for (int x = 0; x < width; x++) {
             unsigned char color = *dest;
-            *dest++ = intensityColorTable[color][75];
+            *dest++ = intensityColorTable[color][intensity];
         }
         dest += skipY;
     }
@@ -6390,7 +6396,14 @@ static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, i
         unsigned char* dest = wmBkWinBuf + WM_WINDOW_WIDTH * destY + destX;
         switch (subtileInfo->state) {
         case SUBTILE_STATE_UNKNOWN:
-            bufferFill(dest, width, height, WM_WINDOW_WIDTH, COLOR_BLACK);
+            // sfall 5: WorldMapBlackTranslucency. The terrain shows through
+            // darkly; how dark is not known (no source), a quarter of the
+            // light keeps it well apart from the dimmed known tiles.
+            if (settings.ui.world_map_translucent_unexplored) {
+                wmInterfaceDrawSubTileRectDimmed(dest, width, height, WM_WINDOW_WIDTH, 32);
+            } else {
+                bufferFill(dest, width, height, WM_WINDOW_WIDTH, COLOR_BLACK);
+            }
             break;
         case SUBTILE_STATE_KNOWN:
             wmInterfaceDrawSubTileRectFogged(dest, width, height, WM_WINDOW_WIDTH);
