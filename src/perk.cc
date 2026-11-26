@@ -924,8 +924,10 @@ void perkAddEffect(Object* critter, Perk perk)
         int level = pcGetStat(PC_STAT_LEVEL);
         int nextLevelExperience = pcGetExperienceForLevel(level + 1);
 
-        hereAndNowBonusExperience = nextLevelExperience >= 0 ? nextLevelExperience - pcGetStat(PC_STAT_EXPERIENCE) : 0;
-        pcAddExperienceWithOptions(hereAndNowBonusExperience, false);
+        int bonusExperience = nextLevelExperience >= 0 ? nextLevelExperience - pcGetStat(PC_STAT_EXPERIENCE) : 0;
+        // SFALL: DisplaySwiftLearnerExp (always on in sfall). What the perk
+        // gave, with Swift Learner's bonus, is what removing it takes back.
+        pcAddExperienceWithOptions(bonusExperience, false, &hereAndNowBonusExperience);
 
         ranksData->ranks[PERK_HERE_AND_NOW] += 1;
     }
