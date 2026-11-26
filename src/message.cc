@@ -38,6 +38,8 @@ static constexpr int kLastTemporaryMessageListId = 0x3FFF;
 struct MessageListRepositoryState {
     std::array<MessageList*, STANDARD_MESSAGE_LIST_COUNT> standardMessageLists;
     std::array<MessageList*, STANDARD_MESSAGE_LIST_COUNT> standardMessageListsFromFile;
+    // A file that is not there is looked for once.
+    std::array<bool, STANDARD_MESSAGE_LIST_COUNT> standardMessageListsFromFileTried = {};
     std::array<MessageList*, PROTO_MESSAGE_LIST_COUNT> protoMessageLists;
     std::unordered_map<int, MessageList*> persistentMessageLists;
     std::unordered_map<int, MessageList*> temporaryMessageLists;
@@ -848,7 +850,10 @@ static MessageList* messageListRepositoryGetStandardFromFile(int standardMessage
     }
 
     MessageList*& messageList = _messageListRepositoryState->standardMessageListsFromFile[standardMessageList];
-    if (messageList == nullptr) {
+    bool& tried = _messageListRepositoryState->standardMessageListsFromFileTried[standardMessageList];
+    if (messageList == nullptr && !tried) {
+        tried = true;
+
         char path[COMPAT_MAX_PATH];
         snprintf(path, sizeof(path), "%s%s", gGameMsgPath, fileName);
         messageList = messageListRepositoryLoad(path);

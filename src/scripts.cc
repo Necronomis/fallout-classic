@@ -328,8 +328,9 @@ unsigned int gameTimeGetTime()
     return gGameTime;
 }
 
-// sfall's TimeLimit. 0 to 13: the number of years the game lasts (13 in
-// Fallout 2). Below zero there is no limit: the 32-bit clock is wound back 13
+// sfall's TimeLimit. 1 to 13: the number of years the game lasts (13 in
+// Fallout 2). CE: 0 is read as 13; sfall ends the game at its first tick
+// with it. Below zero there is no limit: the 32-bit clock is wound back 13
 // years whenever it gets that far, and with -2 or -3 the years wound back are
 // added to the date so the calendar keeps counting. Above 13 (sfall 5, "maximum
 // 100 years"; ddraw.dll 5.1.6.1 at 0x100EABB0 and 0x100C49F0): the clock is
@@ -341,7 +342,7 @@ static int gameTimeLimit()
     if (limit == INT_MAX && gContentConfig.isInitialized()) {
         limit = 13;
         configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "time_limit_years", &limit, 13);
-        if (limit < -3) {
+        if (limit < -3 || limit == 0) {
             limit = 13;
         }
     }

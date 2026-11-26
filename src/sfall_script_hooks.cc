@@ -916,8 +916,13 @@ Object* scriptHooks_BestWeapon(Object* critter, Object* bestWeapon, Object* weap
     ScriptHookCall hook(HOOK_BESTWEAPON, 1, { critter, bestWeapon, weapon1, weapon2, target });
     hook.call();
 
+    // CE: A hook that answers 0 would leave an armed critter with no weapon
+    // (sfall takes the 0); the game's own choice stands then.
     if (hook.numReturnValues() > 0) {
-        bestWeapon = hook.getReturnValueAt(0).asObject();
+        Object* chosen = hook.getReturnValueAt(0).asObject();
+        if (chosen != nullptr) {
+            bestWeapon = chosen;
+        }
     }
 
     return bestWeapon;
