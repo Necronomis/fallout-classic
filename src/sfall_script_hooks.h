@@ -369,8 +369,9 @@ struct LegacyHookScript {
     HookType hookType;
 };
 
-// The hs_*.int names of the hooks this engine runs. |countPtr| receives the
-// number of entries.
+// The hs_*.int names sfall loads, for the hooks this engine knows. A script
+// whose hook the engine never runs (hs_setglobalvar, hs_sneak) is still loaded
+// and run once with init_hook() 1. |countPtr| receives the number of entries.
 const LegacyHookScript* scriptHooksLegacyScripts(int* countPtr);
 bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* source, Object* target, int fixedParam, bool after);
 void scriptHooks_ItemDamage(Object* weapon, Object* critter, HitMode hitMode, bool isMeleeWeaponAttack, int* minDamagePtr, int* maxDamagePtr);
