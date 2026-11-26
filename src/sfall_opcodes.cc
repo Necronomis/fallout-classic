@@ -173,6 +173,23 @@ static void op_write_int(Program* program)
     writeMemory(program, 4, "write_int");
 }
 
+// Whether the inventory screen of |inventoryWindowType| (0 inventory, 1 use
+// item on, 2 loot, 3 barter) is the one open. The functions scripts call into
+// it draw in its window.
+static bool inventoryScreenIsOpen(int inventoryWindowType)
+{
+    static constexpr GameMode::Flags kGameModes[] = {
+        GameMode::kInventory,
+        GameMode::kUseOn,
+        GameMode::kLoot,
+        GameMode::kBarter,
+    };
+
+    return inventoryWindowType >= 0
+        && inventoryWindowType < static_cast<int>(sizeof(kGameModes) / sizeof(kGameModes[0]))
+        && GameMode::isInGameMode(kGameModes[inventoryWindowType]);
+}
+
 // call_offset_v0..v4, call_offset_r0..r4
 //
 // Calls into the original exe by address. The functions a supported game
@@ -189,20 +206,30 @@ static void callOffset(Program* program, int argCount, bool returns)
     bool known = false;
     switch (addr) {
     case 0x470650: // display_body_(fid, inventoryWindowType)
-        if (argCount == 2) {
-            inventoryDisplayBody(args[0].integerValue, args[1].integerValue);
+        if (argCount == 2 && args[0].isInt() && args[1].isInt()) {
+            if (inventoryScreenIsOpen(args[1].integerValue)) {
+                inventoryDisplayBody(args[0].integerValue, args[1].integerValue);
+            }
             known = true;
         }
         break;
     case 0x476394: // container_exit_(keyCode, inventoryWindowType)
-        if (argCount == 2) {
-            inventoryContainerExit(args[0].integerValue, args[1].integerValue);
+        if (argCount == 2 && args[0].isInt() && args[1].isInt()) {
+            if (inventoryScreenIsOpen(args[1].integerValue)) {
+                inventoryContainerExit(args[0].integerValue, args[1].integerValue);
+            }
             known = true;
         }
         break;
     case 0x412134: // action_get_an_object_(critter, item)
-        if (argCount == 2 && args[0].isPointer() && args[1].isPointer()) {
-            result = actionPickUp(static_cast<Object*>(args[0].pointerValue), static_cast<Object*>(args[1].pointerValue));
+        if (argCount == 2) {
+            Object* critter = args[0].asObject();
+            Object* item = args[1].asObject();
+            if (critter != nullptr && item != nullptr && FrmId(critter).objectType() == OBJ_TYPE_CRITTER) {
+                result = actionPickUp(critter, item);
+            } else {
+                result = -1;
+            }
             known = true;
         }
         break;

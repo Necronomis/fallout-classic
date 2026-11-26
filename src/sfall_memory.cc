@@ -73,7 +73,11 @@ namespace {
         { 0x59E96C, inventoryGetCurrentStack, nullptr }, // curr_stack
         { 0x59E948, inventoryGetTargetCurrentStack, nullptr }, // target_curr_stack
         { 0x59E95C, inventoryGetDudeFid, inventorySetDudeFid }, // i_fid
-        { 0x5190F8, inventoryGetDudeRotation, inventorySetDudeRotation }, // curr_rot
+        { 0x5190F8, inventoryGetDudeRotation, [](int value) {
+             if (rotationIsValid(value)) {
+                 inventorySetDudeRotation(value);
+             }
+         } }, // curr_rot
     };
 
     unsigned char* resolve(unsigned int address, int size)
