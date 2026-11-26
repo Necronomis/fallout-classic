@@ -1050,6 +1050,18 @@ int _is_next_to(Object* obj1, Object* obj2)
     return 0;
 }
 
+// SFALL: InstantWeaponEquip. After a ladder, a use or a pick-up the weapon
+// is back in hand at once (register_object_take_out_hack), also in mode 2,
+// which keeps the animations everywhere else.
+static void actionRegisterTakeOutWeapon(Object* critter, WeaponAnimation weaponAnimationCode)
+{
+    if (settings.qol.instant_weapon_equip == 2) {
+        animationRegisterSetFrmId(critter, FrmId(critter, ANIM_STAND, weaponAnimationCode, critter->rotation + 1), -1);
+    } else {
+        animationRegisterTakeOutWeapon(critter, weaponAnimationCode, -1);
+    }
+}
+
 // 0x411DB4
 int _action_climb_ladder(Object* critter, Object* ladder)
 {
@@ -1099,7 +1111,8 @@ int _action_climb_ladder(Object* critter, Object* ladder)
     animationRegisterCallbackForced(critter, ladder, (AnimationCallback*)checkSceneryUseActionPointCost, -1);
 
     WeaponAnimation weaponAnimationCode = FrmId(critter).weaponAnimation();
-    if (weaponAnimationCode != WeaponAnimation::None) {
+    // SFALL: InstantWeaponEquip. The weapon stays in hand (0x411EA2).
+    if (weaponAnimationCode != WeaponAnimation::None && settings.qol.instant_weapon_equip == 0) {
         const char* puttingAwaySfx = sfxBuildCharName(critter, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
         animationRegisterPlaySoundEffect(critter, puttingAwaySfx, -1);
         animationRegisterAnimate(critter, ANIM_PUT_AWAY, 0);
@@ -1111,7 +1124,7 @@ int _action_climb_ladder(Object* critter, Object* ladder)
     animationRegisterCallback(critter, ladder, (AnimationCallback*)objectUse, -1);
 
     if (weaponAnimationCode != WeaponAnimation::None) {
-        animationRegisterTakeOutWeapon(critter, weaponAnimationCode, -1);
+        actionRegisterTakeOutWeapon(critter, weaponAnimationCode);
     }
 
     return reg_anim_end();
@@ -1171,7 +1184,8 @@ int _action_use_an_item_on_object(Object* user, Object* targetObj, Object* item)
         }
 
         WeaponAnimation weaponAnimCode = FrmId(user).weaponAnimation();
-        if (weaponAnimCode != WeaponAnimation::None) {
+        // SFALL: InstantWeaponEquip (0x412046).
+        if (weaponAnimCode != WeaponAnimation::None && settings.qol.instant_weapon_equip == 0) {
             const char* sfx = sfxBuildCharName(user, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
             animationRegisterPlaySoundEffect(user, sfx, -1);
             animationRegisterAnimate(user, ANIM_PUT_AWAY, -1);
@@ -1200,7 +1214,7 @@ int _action_use_an_item_on_object(Object* user, Object* targetObj, Object* item)
         }
 
         if (weaponAnimCode != WeaponAnimation::None) {
-            animationRegisterTakeOutWeapon(user, weaponAnimCode, -1);
+            actionRegisterTakeOutWeapon(user, weaponAnimCode);
         }
 
         return reg_anim_end();
@@ -1270,7 +1284,8 @@ int actionPickUp(Object* critter, Object* item)
         animationRegisterCallback(critter, item, (AnimationCallback*)objectPickup, actionFrame);
     } else {
         WeaponAnimation weaponAnimationCode = FrmId(critter).weaponAnimation();
-        if (weaponAnimationCode != WeaponAnimation::None) {
+        // SFALL: InstantWeaponEquip (0x41224A).
+        if (weaponAnimationCode != WeaponAnimation::None && settings.qol.instant_weapon_equip == 0) {
             const char* sfx = sfxBuildCharName(critter, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
             animationRegisterPlaySoundEffect(critter, sfx, -1);
             animationRegisterAnimate(critter, ANIM_PUT_AWAY, -1);
@@ -1299,7 +1314,7 @@ int actionPickUp(Object* critter, Object* item)
         }
 
         if (weaponAnimationCode != WeaponAnimation::None) {
-            animationRegisterTakeOutWeapon(critter, weaponAnimationCode, -1);
+            actionRegisterTakeOutWeapon(critter, weaponAnimationCode);
         }
 
         if (item->frame == 0 || item->frame == 1) {

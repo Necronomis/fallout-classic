@@ -295,6 +295,16 @@ static bool gIndicatorBarIsVisible;
 // 0x597154 itemButtonDown
 static unsigned char _itemButtonDown[INTERFACE_ITEM_ACTION_BUTTON_WIDTH * INTERFACE_ITEM_ACTION_BUTTON_HEIGHT];
 
+// sfall 5: the accuracy mod of gl_z_sfall-mods (AccuracyMod in
+// sfall-mods.ini), set up by metarule3 204. In combat each click on the weapon
+// button raises the level, past the last back to 0; the script's hooks add
+// the level to the attack's action points and level times the bonus to its
+// chance to hit. ddraw.dll 0x10021E75 (the click), 0x10065F8B (the "+N%"),
+// resets at 0x10021700, 0x1002181E, 0x10040296, 0x1004A495.
+static int gInterfaceAccuracyLevel = 0;
+static int gInterfaceAccuracyBonus = 0;
+static int gInterfaceAccuracyMaxLevel = 0;
+
 // 0x59A2B4 itemButtonUp
 static unsigned char _itemButtonUp[INTERFACE_ITEM_ACTION_BUTTON_WIDTH * INTERFACE_ITEM_ACTION_BUTTON_HEIGHT];
 
@@ -662,6 +672,10 @@ void interfaceReset()
     indicatorBarReset();
 
     gInterfaceCurrentHand = HAND_LEFT;
+
+    gInterfaceAccuracyLevel = 0;
+    gInterfaceAccuracyBonus = 0;
+    gInterfaceAccuracyMaxLevel = 0;
 }
 
 // 0x45E440 intface_exit
@@ -1270,6 +1284,7 @@ int interfaceBarSwapHands(bool animated)
     }
 
     gInterfaceCurrentHand = static_cast<Hand>(1 - gInterfaceCurrentHand);
+    gInterfaceAccuracyLevel = 0;
 
     if (animated) {
         Object* item = gInterfaceItemStates[gInterfaceCurrentHand].item;
@@ -1353,11 +1368,70 @@ int interfaceCycleItemAction()
         }
     }
 
-    if (oldAction != itemState->action) {
+    bool accuracyReset = gInterfaceAccuracyLevel != 0;
+    gInterfaceAccuracyLevel = 0;
+
+    if (oldAction != itemState->action || accuracyReset) {
         interfaceBarRefreshMainAction();
     }
 
     return 0;
+}
+
+// Not for bursts (sfall-mods.ini: the mod does not work for them); a kick
+// always takes it.
+static void interfaceAccuracyRaise(InterfaceItemState* itemState)
+{
+    HitMode hitMode;
+    switch (itemState->action) {
+    case INTERFACE_ITEM_ACTION_PRIMARY:
+    case INTERFACE_ITEM_ACTION_PRIMARY_AIMING:
+        hitMode = itemState->primaryHitMode;
+        break;
+    case INTERFACE_ITEM_ACTION_SECONDARY:
+    case INTERFACE_ITEM_ACTION_SECONDARY_AIMING:
+        hitMode = itemState->secondaryHitMode;
+        break;
+    default:
+        return;
+    }
+
+    if (hitMode != HIT_MODE_KICK && critterGetAnimationForHitMode(gDude, hitMode) == ANIM_FIRE_BURST) {
+        return;
+    }
+
+    gInterfaceAccuracyLevel++;
+    if (gInterfaceAccuracyLevel > gInterfaceAccuracyMaxLevel) {
+        gInterfaceAccuracyLevel = 0;
+    }
+
+    interfaceBarRefreshMainAction();
+}
+
+void interfaceAccuracySetup(int bonus, int maxLevel)
+{
+    gInterfaceAccuracyBonus = bonus;
+    gInterfaceAccuracyMaxLevel = maxLevel;
+    gInterfaceAccuracyLevel = 0;
+}
+
+int interfaceAccuracyGetLevel()
+{
+    return gInterfaceAccuracyLevel;
+}
+
+int interfaceAccuracyGetBonus()
+{
+    return gInterfaceAccuracyBonus;
+}
+
+// After every combat turn and when combat ends.
+void interfaceAccuracyReset()
+{
+    if (gInterfaceAccuracyLevel != 0) {
+        gInterfaceAccuracyLevel = 0;
+        interfaceBarRefreshMainAction();
+    }
 }
 
 // 0x45F5EC intface_use_item
@@ -1395,6 +1469,8 @@ void _intface_use_item()
             gameMouseSetMode(GAME_MOUSE_MODE_CROSSHAIR);
             if (!isInCombat()) {
                 _combat(nullptr);
+            } else if (gInterfaceAccuracyMaxLevel > 0 && gInterfaceAccuracyBonus > 0) {
+                interfaceAccuracyRaise(ptr);
             }
         }
     } else if (_proto_action_can_use_on(ptr->item)) {
@@ -1510,9 +1586,11 @@ int _intface_update_ammo_lights()
     return 0;
 }
 
+// SFALL: CombatPanelAnimDelay (0x45F9DE, 0x45FB33) sets the 1000.
 static int interfaceBarBaseDelayMs()
 {
-    return std::max(static_cast<int>(1000.0 / settings.ui.anim_speed), 100);
+    int delay = settings.ui.combat_panel_anim_delay;
+    return std::max(static_cast<int>(delay / settings.ui.anim_speed), std::min(delay, 100));
 }
 
 // 0x45F96C intface_end_window_open
@@ -1849,6 +1927,24 @@ static int interfaceBarRefreshMainAction()
         }
     }
 
+    // sfall 5: the accuracy level as "+N%" in its small font, right-aligned
+    // at 180 (160 beside the aimed-shot sign), 50 down, in the dull yellow
+    // of colour 0x5263, and in colour 61 on the pressed button.
+    if (gInterfaceAccuracyLevel > 0 && itemState->isDisabled == 0 && itemState->isWeapon != 0) {
+        char text[16];
+        snprintf(text, sizeof(text), "+%d%%", gInterfaceAccuracyLevel * gInterfaceAccuracyBonus);
+
+        int oldFont = fontGetCurrent();
+        fontSetCurrent(101);
+        int width = fontGetStringWidth(text);
+        bool aiming = itemState->action == INTERFACE_ITEM_ACTION_PRIMARY_AIMING
+            || itemState->action == INTERFACE_ITEM_ACTION_SECONDARY_AIMING;
+        int x = (aiming ? 160 : 180) - width;
+        fontDrawText(_itemButtonUp + INTERFACE_ITEM_ACTION_BUTTON_WIDTH * 50 + x, text, width, INTERFACE_ITEM_ACTION_BUTTON_WIDTH, _colorTable[0x5263]);
+        fontDrawText(_itemButtonDown + INTERFACE_ITEM_ACTION_BUTTON_WIDTH * 48 + x + 1, text, width, INTERFACE_ITEM_ACTION_BUTTON_WIDTH, static_cast<Color>(61));
+        fontSetCurrent(oldFont);
+    }
+
     if (actionPoints >= 0 && actionPoints < 10) {
         // movement point text
         FrmImage apFrmImage;
@@ -1946,7 +2042,8 @@ static void interfaceBarSwapHandsAnimatePutAwayTakeOutSequence(WeaponAnimation p
     reg_anim_begin(ANIMATION_REQUEST_RESERVED);
     animationRegisterSetLightDistance(gDude, 4, 0);
 
-    if (previousWeaponAnimationCode != WeaponAnimation::None) {
+    // SFALL: InstantWeaponEquip=1 (0x4606A5).
+    if (previousWeaponAnimationCode != WeaponAnimation::None && settings.qol.instant_weapon_equip != 1) {
         const char* sfx = sfxBuildCharName(gDude, ANIM_PUT_AWAY, CharacterSoundEffect::Unused);
         animationRegisterPlaySoundEffect(gDude, sfx, 0);
         animationRegisterAnimate(gDude, ANIM_PUT_AWAY, 0);

@@ -315,6 +315,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_global_vars.h"
     "src/sfall_global_scripts.cc"
     "src/sfall_global_scripts.h"
+    "src/screen_effects.cc"
+    "src/screen_effects.h"
     "src/sfall_ini.cc"
     "src/sfall_ini.h"
     "src/sfall_kb_helpers.cc"

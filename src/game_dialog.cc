@@ -3292,7 +3292,8 @@ void _gdialog_scroll_subwin(int windowIdx, bool scrollUp, const unsigned char* w
     unsigned char* dest = windowBuf;
     Rect rect;
 
-    const int delayMs = std::max(static_cast<int>(33.0 / settings.ui.anim_speed), 1);
+    // SFALL: DialogPanelAnimDelay (0x447DF4, 0x447EB6) sets the 33.
+    const int delayMs = std::max(static_cast<int>(settings.ui.dialog_panel_anim_delay / settings.ui.anim_speed), 1);
 
     if (scrollUp) {
         rect.left = 0;

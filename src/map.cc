@@ -38,6 +38,7 @@
 #include "random.h"
 #include "script_sound.h"
 #include "scripts.h"
+#include "screen_effects.h"
 #include "settings.h"
 #include "sfall_callbacks.h"
 #include "stat.h"
@@ -294,6 +295,8 @@ void isoExit()
     tileExit();
     artExit();
 
+    // The blurred map must give the window its own buffer back first.
+    screenEffectsReset();
     windowDestroy(gIsoWindow);
 
     // NOTE: Uninline.

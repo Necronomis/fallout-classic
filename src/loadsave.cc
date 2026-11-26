@@ -15,6 +15,7 @@
 #include "combat.h"
 #include "combat_ai.h"
 #include "config.h"
+#include "content_config.h"
 #include "critter.h"
 #include "cycle.h"
 #include "db.h"
@@ -54,6 +55,7 @@
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
 #include "sfall_hero_appearance.h"
+#include "sfall_ini.h"
 #include "skill.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -508,8 +510,42 @@ void _ResetLoadSave()
 
 // SaveGame
 // 0x47B88C
+// SFALL: SaveInCombatFix (LoadGameHook's CombatSaveTest). 1 - in combat the
+// game is saved only at the start of the player's turn, with every action
+// point and the Bonus Move points unspent; 2 - never in combat.
+static bool lsgCombatSaveAllowed()
+{
+    int saveInCombatFix = 0;
+    configGetInt(&gContentConfig, CONTENT_CONFIG_MISC_SECTION, "save_in_combat_fix", &saveInCombatFix, 0);
+    if (saveInCombatFix == 0 || !isInCombat()) {
+        return true;
+    }
+
+    if (saveInCombatFix == 1
+        && _combat_whose_turn() == gDude
+        && gDude->data.critter.combat.ap == critterGetStat(gDude, STAT_MAXIMUM_ACTION_POINTS)
+        && _combat_free_move == 2 * perkGetRank(gDude, PERK_BONUS_MOVE)) {
+        return true;
+    }
+
+    // sfall takes the text from its translations.
+    char text[160];
+    if (!sfall_ini_get_string("translations.ini|sfall|SaveInCombat", text, sizeof(text)) || text[0] == '\0') {
+        MessageListItem messageListItem;
+        messageListItem.num = 1005;
+        snprintf(text, sizeof(text), "%s", messageListGetItem(&gCeMessageList, &messageListItem) ? messageListItem.text : "Cannot save at this time.");
+    }
+    displayMonitorAddMessage(text);
+
+    return false;
+}
+
 int lsgSaveGame(LoadSaveMode mode)
 {
+    if (!lsgCombatSaveAllowed()) {
+        return 0;
+    }
+
     ScopedGameMode gm(GameMode::kSaveGame);
 
     MessageListItem messageListItem;

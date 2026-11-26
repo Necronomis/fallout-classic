@@ -108,6 +108,10 @@ typedef enum Metarule3 {
     METARULE3_MAP_GET_LOAD_AREA = 111,
     // sfall 5: hexes of throwing range per rank of Heave Ho! under apply_heaveho_fix
     METARULE3_SFALL_HEAVE_HO_RANGE = 202,
+    // sfall 5: gl_z_sfall-mods' accuracy mod. 0 - set the bonus per level
+    // and the number of levels; 1 - the level the weapon button is at;
+    // 2 - the bonus per level.
+    METARULE3_SFALL_ACCURACY_MOD = 204,
 } Metarule3;
 
 typedef enum CritterTrait {
@@ -2151,6 +2155,19 @@ static void opMetarule3(Program* program)
         break;
     case METARULE3_SFALL_HEAVE_HO_RANGE:
         perkSetHeaveHoTweakRange(param1.integerValue);
+        break;
+    case METARULE3_SFALL_ACCURACY_MOD:
+        switch (param1.integerValue) {
+        case 0:
+            interfaceAccuracySetup(param2.integerValue, param3.integerValue);
+            break;
+        case 1:
+            result.integerValue = interfaceAccuracyGetLevel();
+            break;
+        case 2:
+            result.integerValue = interfaceAccuracyGetBonus();
+            break;
+        }
         break;
     }
 

@@ -146,6 +146,18 @@ struct UISettings {
     // with town maps drawn for it (entrances are not moved).
     int expand_world_map = 0;
 
+    // sfall 5's WideWorldMap: with expand_world_map, the 1280x720 window when
+    // the chapter has worldmap_wide.frm and the screen is wide enough.
+    bool wide_world_map = false;
+
+    // sfall 5's WorldMapBlackTranslucency: unexplored world map tiles are
+    // drawn dark instead of black, so the terrain shows through.
+    bool world_map_translucent_unexplored = false;
+
+    // sfall 5's DisplayCityReputation: the character screen shows each town's
+    // reputation value beside its name.
+    bool display_city_reputation = false;
+
     // Expands barter/trade window vertically, adding a 4th item slot per side.
     bool expand_barter_window = false;
 
@@ -176,6 +188,21 @@ struct UISettings {
     // TODO: add to setting window
     // Speed of various UI transition animations. 1.0 represents vanilla speeds.
     double anim_speed = 1.0;
+
+    // sfall's CombatPanelAnimDelay and DialogPanelAnimDelay: the length in
+    // milliseconds of the combat panel's opening and closing (1000) and of a
+    // step of the dialogue panel's slide (33), before anim_speed.
+    int combat_panel_anim_delay = 1000;
+    int dialog_panel_anim_delay = 33;
+
+    // Olympus's MapBlurFX (a Direct3D 9 shader there): the map behind the
+    // inventory, character, Pip-Boy, automap, Esc menu and dialogue screens
+    // is blurred, greyed a little and dimmed.
+    bool map_blur = false;
+
+    // Olympus's radiation warning (RadsWarn.fx there): a radiation sign
+    // blinks in the top right corner when the player takes radiation.
+    bool radiation_warning_icon = false;
 
     int skip_opening_movies = 0;
     bool display_karma_changes = false;
@@ -337,6 +364,10 @@ struct QolSettings {
     // DirectInput scancode of a key that reloads the weapon in the active
     // hand, or uses the item there, as sfall's ReloadWeaponKey. 0 is off.
     int reload_weapon_key = 0;
+    // sfall's InstantWeaponEquip: 1 - weapons are put away and taken out
+    // without their animations; 2 - only around climbing a ladder, using an
+    // object and picking something up.
+    int instant_weapon_equip = 0;
 };
 
 struct MapperSettings {

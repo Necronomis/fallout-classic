@@ -2912,6 +2912,8 @@ void _combat_update_critter_outline_for_los(Object* critter, bool enableOutline)
 // 0x421EFC
 static void _combat_over()
 {
+    interfaceAccuracyReset();
+
     if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
         || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
         for (int index = 0; index < _list_com; index++) {
@@ -3475,6 +3477,7 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                     interfaceRenderActionPoints(-1, -1);
                     interfaceRenderArmorClass(true);
                     _combat_free_move = 0;
+                    interfaceAccuracyReset();
                     return -1;
                 }
             } else {
@@ -3518,6 +3521,7 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
             _combat_turn_obj = nullptr;
             interfaceRenderArmorClass(true);
             _combat_turn_obj = gDude;
+            interfaceAccuracyReset();
         } else {
             Rect rect;
             if (objectDisableOutline(obj, &rect) == 0) {
@@ -4815,7 +4819,26 @@ static int attackDetermineToHit(Object* attacker, int tile, Object* defender, Hi
         toHit += 15;
     }
 
-    if (attacker == gDude) {
+    // sfall 5: NPCNightPenalty puts the darkness penalty on everyone else's
+    // attacks too, except on the player and party members; GhostPerkTweak puts
+    // it on attacks on a target with the Ghost perk. The amounts are the
+    // player's own (sfall 5's are not known, its ddraw.ini only names the rule).
+    bool lightPenalty = attacker == gDude;
+    if (!lightPenalty && defender != nullptr && targetIsCritter) {
+        bool npcNightPenalty = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "npc_night_penalty", &npcNightPenalty, false);
+        bool ghostPerkTweak = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "ghost_perk_tweak", &ghostPerkTweak, false);
+
+        bool defenderIsParty = defender == gDude || objectIsPartyMember(defender);
+        if (npcNightPenalty && !defenderIsParty) {
+            lightPenalty = true;
+        } else if (ghostPerkTweak && perkHasRank(defender, PERK_GHOST)) {
+            lightPenalty = true;
+        }
+    }
+
+    if (lightPenalty) {
         int lightIntensity;
         if (defender != nullptr) {
             lightIntensity = objectGetLightIntensity(defender);

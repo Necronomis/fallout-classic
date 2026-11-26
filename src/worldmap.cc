@@ -80,6 +80,15 @@ static int wmExpandX = 0;
 static int wmExpandY = 0;
 static int wmExpandMode = 0;
 
+// sfall 5: WideWorldMap. With ExpandWorldMap, the 1280x720 window on
+// worldmap_wide.frm: the same panel 390 pixels further right and a wider map.
+#define WM_WIDE_WINDOW_WIDTH (1280)
+#define WM_WIDE_ART_NAME "worldmap_wide.frm"
+static bool wmExpandWide = false;
+
+// The stretched town map (702x684) is centred in the wide view.
+#define WM_TOWN_MAP_OFFSET_X (wmExpandWide ? (WM_VIEW_WIDTH - 702) / 2 : 0)
+
 #define WM_WINDOW_DIAL_X (532 + wmExpandX)
 #define WM_WINDOW_DIAL_Y (48)
 
@@ -585,7 +594,8 @@ static int wmPartyFindCurSubTile();
 static int wmFindCurSubTileFromPos(int x, int y, SubtileInfo** subtilePtr);
 static int wmFindCurTileFromPos(int x, int y, TileInfo** tilePtr);
 static int wmRndEncounterPick();
-static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount);
+static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount, std::vector<Object*>* critters = nullptr);
+static void wmSetupEncounterCombat(EncounterTableEntry* encounterTableEntry, const std::vector<std::vector<Object*>>& groups);
 static int wmSetupRndNextTileNumInit(Encounter* encounter);
 static int wmSetupRndNextTileNum(Encounter* encounter, EncounterEntry* encounterEntry, int* tilePtr);
 static bool wmEvalConditional(EncounterCondition* encounterCondition, int* critterCountPtr);
@@ -618,6 +628,7 @@ static int wmMatchWorldPosToArea(int x, int y, City* areaIdxPtr);
 static int wmInterfaceDrawCircleOverlay(CityInfo* cityInfo, CitySizeDescription* citySizeInfo, unsigned char* buffer, int x, int y);
 static int wmInterfaceDrawCircleOverlaySafe(CityInfo* city, CitySizeDescription* citySizeDescription, unsigned char* dest, int x, int y);
 static void wmInterfaceDrawSubTileRectFogged(unsigned char* dest, int width, int height, int pitch);
+static void wmInterfaceDrawSubTileRectDimmed(unsigned char* dest, int width, int height, int pitch, int intensity);
 static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, int x, int y, int a6);
 static int wmDrawCursorStopped();
 static void wmInterfaceDrawTerrainInfo();
@@ -4330,6 +4341,10 @@ int wmSetupRandomEncounter()
         return -1;
     }
 
+    bool encounterCombatSetupFix = false;
+    configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_combat_setup_fix", &encounterCombatSetupFix, false);
+    std::vector<std::vector<Object*>> groups(encounterTableEntry->subEntiesLength);
+
     Object* prevCritter = nullptr;
     for (int index = 0; index < encounterTableEntry->subEntiesLength; index++) {
         EncounterTableSubEntry* encounterTableSubEntry = &(encounterTableEntry->subEntries[index]);
@@ -4355,12 +4370,12 @@ int wmSetupRandomEncounter()
 
         if (critterCount != 0) {
             Object* critter = nullptr;
-            if (wmSetupCritterObjs(encounterTableSubEntry->encounterIndex, &critter, critterCount) == -1) {
+            if (wmSetupCritterObjs(encounterTableSubEntry->encounterIndex, &critter, critterCount, &(groups[index])) == -1) {
                 scriptsRequestWorldMap();
                 return -1;
             }
 
-            if (index > 0) {
+            if (index > 0 && !encounterCombatSetupFix) {
                 if (prevCritter != nullptr) {
                     if (prevCritter != critter) {
                         if (encounterTableEntry->subEntiesLength != 1) {
@@ -4407,12 +4422,111 @@ int wmSetupRandomEncounter()
         }
     }
 
+    if (encounterCombatSetupFix) {
+        wmSetupEncounterCombat(encounterTableEntry, groups);
+    }
+
     return 0;
+}
+
+// sfall 5: EncounterCombatSetupFix. The original sets up a fight only for an
+// entry of exactly two groups, between them whatever joins them, so "A AND B"
+// fight each other and "A AMBUSH Player" starts nothing. Here the joining
+// words are read as worldmap.txt means them: groups joined by AND are one
+// side, FIGHTING and AMBUSH set that side on the next one, the player when
+// it is "Player". sfall 5's source is not known; this follows its ddraw.ini
+// ("a second group of critters" joins an ambush on the player).
+static void wmSetupEncounterCombat(EncounterTableEntry* encounterTableEntry, const std::vector<std::vector<Object*>>& groups)
+{
+    int count = encounterTableEntry->subEntiesLength;
+
+    std::vector<int> sides(count);
+    int side = 0;
+    for (int index = 0; index < count; index++) {
+        sides[index] = side;
+        EncounterSituation situation = encounterTableEntry->subEntries[index].situation;
+        if (situation == ENCOUNTER_SITUATION_FIGHTING || situation == ENCOUNTER_SITUATION_AMBUSH) {
+            side++;
+        }
+    }
+
+    auto members = [&](int side) {
+        std::vector<Object*> critters;
+        for (int index = 0; index < count; index++) {
+            if (sides[index] != side) {
+                continue;
+            }
+
+            if (encounterTableEntry->subEntries[index].encounterIndex == -1) {
+                critters.push_back(gDude);
+            } else {
+                critters.insert(critters.end(), groups[index].begin(), groups[index].end());
+            }
+        }
+        return critters;
+    };
+
+    auto nearest = [](Object* critter, const std::vector<Object*>& enemies) {
+        Object* best = nullptr;
+        int bestDistance = 0;
+        for (Object* enemy : enemies) {
+            int distance = objectGetDistanceBetween(critter, enemy);
+            if (best == nullptr || distance < bestDistance) {
+                best = enemy;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    };
+
+    bool combatRequested = isInCombat();
+    for (int index = 0; index + 1 < count; index++) {
+        EncounterSituation situation = encounterTableEntry->subEntries[index].situation;
+        if (situation != ENCOUNTER_SITUATION_FIGHTING && situation != ENCOUNTER_SITUATION_AMBUSH) {
+            continue;
+        }
+
+        std::vector<Object*> attackers = members(sides[index]);
+        std::vector<Object*> defenders = members(sides[index + 1]);
+        if (attackers.empty() || defenders.empty()) {
+            continue;
+        }
+
+        for (Object* critter : attackers) {
+            if (critter != gDude) {
+                critter->data.critter.combat.whoHitMe = nearest(critter, defenders);
+            }
+        }
+
+        for (Object* critter : defenders) {
+            if (critter != gDude) {
+                critter->data.critter.combat.whoHitMe = nearest(critter, attackers);
+            }
+        }
+
+        Object* attacker = attackers[0];
+        Object* defender = defenders[0];
+        if (!combatRequested && attacker != gDude) {
+            CombatStartData combat;
+            combat.attacker = attacker;
+            combat.defender = defender;
+            combat.actionPointsBonus = 0;
+            combat.accuracyBonus = 0;
+            combat.damageBonus = 0;
+            combat.minDamage = 0;
+            combat.maxDamage = 500;
+            combat.overrideAttackResults = 0;
+
+            _caiSetupTeamCombat(defender, attacker);
+            _scripts_request_combat_locked(&combat);
+            combatRequested = true;
+        }
+    }
 }
 
 // wmSetupCritterObjs
 // 0x4C11FC wmSetupCritterObjs
-static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount)
+static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critterCount, std::vector<Object*>* critters)
 {
     if (encounterIndex == -1) {
         return 0;
@@ -4475,6 +4589,10 @@ static int wmSetupCritterObjs(int encounterIndex, Object** critterPtr, int critt
                 if (ProtoId(encounterEntry->pid).objectType() == OBJ_TYPE_CRITTER) {
                     *critterPtr = object;
                 }
+            }
+
+            if (critters != nullptr && ProtoId(encounterEntry->pid).objectType() == OBJ_TYPE_CRITTER) {
+                critters->push_back(object);
             }
 
             if (encounterEntry->team != -1) {
@@ -5140,11 +5258,25 @@ static void wmInterfaceExpandInit()
     wmExpandMode = 0;
     wmExpandX = 0;
     wmExpandY = 0;
+    wmExpandWide = false;
 
     if (settings.ui.expand_world_map == 0
         || screenGetWidth() < WM_EXPANDED_WINDOW_WIDTH
         || screenGetHeight() < WM_EXPANDED_WINDOW_HEIGHT) {
         return;
+    }
+
+    if (settings.ui.wide_world_map && screenGetWidth() >= WM_WIDE_WINDOW_WIDTH) {
+        FrmImage wideFrmImage;
+        if (wideFrmImage.lock(OBJ_TYPE_INTERFACE, WM_WIDE_ART_NAME)
+            && wideFrmImage.getWidth() == WM_WIDE_WINDOW_WIDTH
+            && wideFrmImage.getHeight() == WM_EXPANDED_WINDOW_HEIGHT) {
+            wmExpandMode = settings.ui.expand_world_map;
+            wmExpandWide = true;
+            wmExpandX = WM_WIDE_WINDOW_WIDTH - 640;
+            wmExpandY = WM_EXPANDED_WINDOW_HEIGHT - 480;
+            return;
+        }
     }
 
     FrmImage backgroundFrmImage;
@@ -5204,7 +5336,10 @@ static int wmInterfaceInit()
         return -1;
     }
 
-    if (!_backgroundFrmImage.lock(wmExpandMode != 0 ? InterfaceFrameId::WorldMapExpandedDialogBox : InterfaceFrameId::WorldMapDialogBox)) {
+    bool backgroundLocked = wmExpandWide
+        ? _backgroundFrmImage.lock(OBJ_TYPE_INTERFACE, WM_WIDE_ART_NAME)
+        : _backgroundFrmImage.lock(wmExpandMode != 0 ? InterfaceFrameId::WorldMapExpandedDialogBox : InterfaceFrameId::WorldMapDialogBox);
+    if (!backgroundLocked) {
         return -1;
     }
 
@@ -6343,12 +6478,17 @@ static int wmInterfaceDrawCircleOverlay(CityInfo* city, CitySizeDescription* cit
 // 0x4C40A8 wmInterfaceDrawSubTileRectFogged
 static void wmInterfaceDrawSubTileRectFogged(unsigned char* dest, int width, int height, int pitch)
 {
+    wmInterfaceDrawSubTileRectDimmed(dest, width, height, pitch, 75);
+}
+
+static void wmInterfaceDrawSubTileRectDimmed(unsigned char* dest, int width, int height, int pitch, int intensity)
+{
     int skipY = pitch - width;
 
     for (int y = 0; y < height; y++) {
         for (int x = 0; x < width; x++) {
             unsigned char color = *dest;
-            *dest++ = intensityColorTable[color][75];
+            *dest++ = intensityColorTable[color][intensity];
         }
         dest += skipY;
     }
@@ -6390,7 +6530,14 @@ static int wmInterfaceDrawSubTileList(TileInfo* tileInfo, int column, int row, i
         unsigned char* dest = wmBkWinBuf + WM_WINDOW_WIDTH * destY + destX;
         switch (subtileInfo->state) {
         case SUBTILE_STATE_UNKNOWN:
-            bufferFill(dest, width, height, WM_WINDOW_WIDTH, COLOR_BLACK);
+            // sfall 5: WorldMapBlackTranslucency. The terrain shows through
+            // darkly; how dark is not known (no source), a quarter of the
+            // light keeps it well apart from the dimmed known tiles.
+            if (settings.ui.world_map_translucent_unexplored) {
+                wmInterfaceDrawSubTileRectDimmed(dest, width, height, WM_WINDOW_WIDTH, 32);
+            } else {
+                bufferFill(dest, width, height, WM_WINDOW_WIDTH, COLOR_BLACK);
+            }
             break;
         case SUBTILE_STATE_KNOWN:
             wmInterfaceDrawSubTileRectFogged(dest, width, height, WM_WINDOW_WIDTH);
@@ -6907,7 +7054,7 @@ static int wmTownMapInit()
         }
 
         wmTownMapButtonId[index] = buttonCreate(wmBkWin,
-            entranceX,
+            entranceX + WM_TOWN_MAP_OFFSET_X,
             entranceY,
             wmGenData.hotspotNormalFrmImage.getWidth(),
             wmGenData.hotspotNormalFrmImage.getHeight(),
@@ -6939,21 +7086,25 @@ static int wmTownMapRefresh()
 {
     // SFALL: ExpandWorldMap. A town map smaller than the view is stretched
     // over it (0x4C4BFF).
+    if (wmExpandWide) {
+        bufferFill(wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X, WM_VIEW_WIDTH, WM_VIEW_HEIGHT, WM_WINDOW_WIDTH, COLOR_BLACK);
+    }
+
     if (wmExpandMode != 0 && (_townFrmImage.getWidth() < 700 || _townFrmImage.getHeight() < 682)) {
         blitBufferToBufferStretch(_townFrmImage.getData(),
             _townFrmImage.getWidth(),
             _townFrmImage.getHeight(),
             _townFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X + WM_TOWN_MAP_OFFSET_X,
             702,
             684,
             WM_WINDOW_WIDTH);
     } else {
         blitBufferToBuffer(_townFrmImage.getData(),
-            std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH),
+            std::min(_townFrmImage.getWidth(), WM_VIEW_WIDTH - WM_TOWN_MAP_OFFSET_X),
             std::min(_townFrmImage.getHeight(), WM_VIEW_HEIGHT),
             _townFrmImage.getWidth(),
-            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X,
+            wmBkWinBuf + WM_WINDOW_WIDTH * WM_VIEW_Y + WM_VIEW_X + WM_TOWN_MAP_OFFSET_X,
             WM_WINDOW_WIDTH);
     }
 
@@ -6990,7 +7141,7 @@ static int wmTownMapRefresh()
                 windowDrawText(wmBkWin,
                     messageListItem.text,
                     width,
-                    textX,
+                    textX + WM_TOWN_MAP_OFFSET_X,
                     textY,
                     COLOR_GREEN | DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_SHADOWED);
             }

@@ -293,6 +293,10 @@ void initSettingsRegistry(bool isMapper)
     SETTING(ignore_map_edges);
     SETTING(quick_toolbar_visible);
     SETTING_P(anim_speed, clamp(0.1, 100.0));
+    SETTING_P(combat_panel_anim_delay, clamp(0, 65535));
+    SETTING_P(dialog_panel_anim_delay, clamp(0, 255));
+    SETTING(map_blur);
+    SETTING(radiation_warning_icon);
     SETTING_P(skip_opening_movies, clamp(0, 2));
     SETTING(display_karma_changes);
     SETTING(display_bonus_damage);
@@ -306,6 +310,9 @@ void initSettingsRegistry(bool isMapper)
     SETTING(enable_high_resolution_stencil);
     SETTING(extend_ap_bar);
     SETTING_P(expand_world_map, clamp(0, 2));
+    SETTING(wide_world_map);
+    SETTING(world_map_translucent_unexplored);
+    SETTING(display_city_reputation);
     SETTING(expand_barter_window);
     SETTING_P(inventory_columns, clamp(1, 2));
     SETTING(inventory_filter);
@@ -423,6 +430,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(middle_mouse_key, clamp(0, 255));
     SETTING_P(item_fast_move_key, clamp(0, 255));
     SETTING_P(reload_weapon_key, clamp(0, 255));
+    SETTING_P(instant_weapon_equip, clamp(0, 2));
 #undef SECT
 
     if (isMapper) {

@@ -15,3 +15,6 @@
 
 # smart_barter: the money the player added to an offer by itself.
 {1004}{}{Automatically been proposed yet %d money.}
+
+# save_in_combat_fix: the game will not save at this moment of a fight.
+{1005}{}{Cannot save at this time.}
