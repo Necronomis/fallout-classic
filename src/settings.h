@@ -177,6 +177,12 @@ struct UISettings {
     // Speed of various UI transition animations. 1.0 represents vanilla speeds.
     double anim_speed = 1.0;
 
+    // sfall's CombatPanelAnimDelay and DialogPanelAnimDelay: the length in
+    // milliseconds of the combat panel's opening and closing (1000) and of a
+    // step of the dialogue panel's slide (33), before anim_speed.
+    int combat_panel_anim_delay = 1000;
+    int dialog_panel_anim_delay = 33;
+
     int skip_opening_movies = 0;
     bool display_karma_changes = false;
     bool display_bonus_damage = false;

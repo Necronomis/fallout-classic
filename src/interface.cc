@@ -1510,9 +1510,11 @@ int _intface_update_ammo_lights()
     return 0;
 }
 
+// SFALL: CombatPanelAnimDelay (0x45F9DE, 0x45FB33) sets the 1000.
 static int interfaceBarBaseDelayMs()
 {
-    return std::max(static_cast<int>(1000.0 / settings.ui.anim_speed), 100);
+    int delay = settings.ui.combat_panel_anim_delay;
+    return std::max(static_cast<int>(delay / settings.ui.anim_speed), std::min(delay, 100));
 }
 
 // 0x45F96C intface_end_window_open
