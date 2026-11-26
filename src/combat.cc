@@ -2093,6 +2093,7 @@ void combatReset()
 
     // SFALL
     criticalsReset();
+    gBurstModScripted = false;
     combat_reset_hit_location_penalty();
 }
 
