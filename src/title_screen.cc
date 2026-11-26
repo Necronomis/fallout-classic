@@ -2,8 +2,6 @@
 
 #include <string.h>
 
-#include <SDL.h>
-
 #include <string>
 #include <vector>
 
@@ -44,7 +42,6 @@ struct Row {
     std::string name;
     std::string when;
     std::string blurb;
-    bool hasOriginalEngine = false;
     FrmImage preview;
     Rect hit;
 };
@@ -126,9 +123,6 @@ void draw(std::vector<Row>& rows, int selected, int pressed)
             drawText(line, gOriginX + kPreviewX, y, kTextFont, COLOR_LIGHT_GREEN_3);
             y += 13;
         }
-        if (current.hasOriginalEngine) {
-            drawText("Hold Ctrl when choosing to play it on the original engine.", gOriginX + kPreviewX, y + 8, kTextFont, COLOR_GREY);
-        }
     }
 
     for (size_t index = 0; index < rows.size(); index++) {
@@ -188,7 +182,6 @@ void titleScreenRun()
         row.name = chapter.name;
         row.when = chapter.when;
         row.blurb = chapter.blurb;
-        row.hasOriginalEngine = !chapter.classicExe.empty();
         std::string thumb = "art\\fc\\thumb_" + chapter.id + ".png";
         row.preview.lock(thumb.c_str());
     }
@@ -250,7 +243,7 @@ void titleScreenRun()
             draw(rows, --selected, -1);
         } else if (key == KEY_ARROW_DOWN && selected + 1 < static_cast<int>(rows.size())) {
             draw(rows, ++selected, -1);
-        } else if (key == KEY_RETURN || key == KEY_CTRL_J) {
+        } else if (key == KEY_RETURN) {
             chosen = selected;
         } else if (key >= '1' && key < '1' + static_cast<int>(rows.size()) - 1) {
             chosen = key - '1';
@@ -264,10 +257,6 @@ void titleScreenRun()
         }
 
         if (chosen != -1) {
-            // Ctrl+Enter arrives as Ctrl+J, which says Ctrl was down even if
-            // it is already up by the time this frame reads the key.
-            bool ctrl = key == KEY_CTRL_J || (SDL_GetModState() & KMOD_CTRL) != 0;
-            bool originalEngine = rows[chosen].hasOriginalEngine && ctrl;
             soundPlayFile("nmselec1");
             draw(rows, chosen, chosen);
             mouseHideCursor();
@@ -280,7 +269,7 @@ void titleScreenRun()
 
             // Only comes back if the host could not start the chapter.
             collectionRememberChapter(rows[chosen].id);
-            collectionSwitchTo(rows[chosen].id, originalEngine);
+            collectionSwitchTo(rows[chosen].id);
             selected = chosen;
             draw(rows, selected, -1);
             paletteFadeTo(_cmap);

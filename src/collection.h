@@ -16,7 +16,7 @@ namespace fallout {
 //
 // Protocol, one line per message, prefixed with "@@FC " because the engine's
 // own debug output may share stdout:
-//   chapter -> host: READY, SWITCH <id> [classic], QUIT
+//   chapter -> host: READY, SWITCH <id>, QUIT, NOTE <text> (logged only)
 //   host -> chapter: SHOW, EXIT, FAIL
 
 struct CollectionChapter {
@@ -25,9 +25,6 @@ struct CollectionChapter {
     std::string when;
     std::string blurb;
     std::string dir; // relative to the collection root
-    std::string exe; // relative to dir
-    bool classic = false; // runs on its own classic exe, outside the handoff
-    std::string classicExe; // optional: the same chapter on its original engine
 };
 
 // Reads --host/--handoff/--title. Call before anything else in main().
@@ -50,11 +47,10 @@ void collectionStartIo();
 // hidden until the host says SHOW, then shows it in front.
 void collectionWaitForShow();
 
-// Asks the host to switch to another chapter ("title" for the title screen),
-// on its original engine if asked and it has one. The caller fades to black
-// first. Shows the target's loading card and returns only if the switch
-// failed; on success the host ends this process.
-bool collectionSwitchTo(const std::string& id, bool originalEngine = false);
+// Asks the host to switch to another chapter ("title" for the title screen).
+// The caller fades to black first. Shows the target's loading card and
+// returns only if the switch failed; on success the host ends this process.
+bool collectionSwitchTo(const std::string& id);
 
 // Title screen: ends the whole session.
 void collectionQuit();
