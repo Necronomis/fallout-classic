@@ -4815,7 +4815,26 @@ static int attackDetermineToHit(Object* attacker, int tile, Object* defender, Hi
         toHit += 15;
     }
 
-    if (attacker == gDude) {
+    // sfall 5: NPCNightPenalty puts the darkness penalty on everyone else's
+    // attacks too, except on the player and party members; GhostPerkTweak puts
+    // it on attacks on a target with the Ghost perk. The amounts are the
+    // player's own (sfall 5's are not known, its ddraw.ini only names the rule).
+    bool lightPenalty = attacker == gDude;
+    if (!lightPenalty && defender != nullptr && targetIsCritter) {
+        bool npcNightPenalty = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "npc_night_penalty", &npcNightPenalty, false);
+        bool ghostPerkTweak = false;
+        configGetBool(&gContentConfig, CONTENT_CONFIG_COMBAT_SECTION, "ghost_perk_tweak", &ghostPerkTweak, false);
+
+        bool defenderIsParty = defender == gDude || objectIsPartyMember(defender);
+        if (npcNightPenalty && !defenderIsParty) {
+            lightPenalty = true;
+        } else if (ghostPerkTweak && perkHasRank(defender, PERK_GHOST)) {
+            lightPenalty = true;
+        }
+    }
+
+    if (lightPenalty) {
         int lightIntensity;
         if (defender != nullptr) {
             lightIntensity = objectGetLightIntensity(defender);
