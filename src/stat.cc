@@ -818,7 +818,9 @@ static int derivedStatCompute(Stat stat, const int* primaryStats)
         sum += (primaryStats[primaryStat] + formula->shift[primaryStat]) * formula->multi[primaryStat];
     }
 
-    return std::max(formula->base + static_cast<int>(floor(sum)), formula->min);
+    // The file's numbers are not bounded; keep the sum where a stat can be.
+    sum = std::clamp(floor(sum), -1000000.0, 1000000.0);
+    return std::max(formula->base + static_cast<int>(sum), formula->min);
 }
 
 // SFALL: DerivedStats. On entering a map sfall gives every critter outside

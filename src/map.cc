@@ -267,6 +267,8 @@ int isoInit()
 // 0x481ED4
 void isoReset()
 {
+    screenEffectsReset();
+
     exitScriptsRunning = false;
     restoreSneakOnMapEnter = false;
 

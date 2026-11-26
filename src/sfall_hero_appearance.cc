@@ -332,6 +332,13 @@ void heroAppearanceDrawBody(int fid, int rotation, unsigned char* dest, int x, i
 
     int width = frmImage.getWidth();
     int height = frmImage.getHeight();
+
+    // sfall draws any frame about the box's centre, unclipped. A frame so
+    // large that it would start above or left of the window is not drawn.
+    if (width > 2 * (x + 35) || height > 2 * (y + 51)) {
+        return;
+    }
+
     blitBufferToBufferTrans(frmImage.getData(),
         width,
         height,
@@ -434,7 +441,7 @@ void heroAppearanceDrawNote(bool isStyle, unsigned char* dest, int pitch, int x,
                 if (heroAppearanceWrapText(text, 160, lineOffsets)) {
                     int lineY = 43;
                     size_t lineCount = std::min<size_t>(lineOffsets.size(), 11);
-                    for (size_t line = 0; line < lineCount; line++) {
+                    for (size_t line = 0; line < lineCount && lineY + fontGetLineHeight() <= kNoteHeight; line++) {
                         std::string lineText(text + lineOffsets[line]);
                         if (line + 1 < lineOffsets.size() && lineOffsets[line + 1] > lineOffsets[line]) {
                             lineText.resize(lineOffsets[line + 1] - lineOffsets[line]);

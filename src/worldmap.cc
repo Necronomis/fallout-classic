@@ -1521,6 +1521,7 @@ int wmWorldMap_init()
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "town_map_hotkeys_fix", &townMapHotkeysFix, true);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "travel_delay", &worldmapTravelDelay, 0);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "time_mod", &worldmapTimeMod, 100);
+    worldmapTimeMod = std::max(worldmapTimeMod, 0);
     configGetInt(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "encounter_rate", &worldmapEncounterRate, 0);
     configGetBool(&gContentConfig, CONTENT_CONFIG_WORLDMAP_SECTION, "disable_special_areas", &worldmapDisableSpecialAreas, false);
 
@@ -3370,7 +3371,8 @@ void wmSetEncounterDetection(bool enabled)
 
 void wmSetHealingInterval(int minutes)
 {
-    wmHealingInterval = minutes >= 0 ? minutes * 60 * 10 : -1;
+    constexpr int kTicksPerMinute = 60 * 10;
+    wmHealingInterval = minutes >= 0 ? std::min(minutes, INT_MAX / kTicksPerMinute) * kTicksPerMinute : -1;
     wmLastHealTime = gameTimeGetTime();
 }
 
@@ -4450,10 +4452,10 @@ static void wmSetupEncounterCombat(EncounterTableEntry* encounterTableEntry, con
         }
     }
 
-    auto members = [&](int side) {
+    auto members = [&](int wantedSide) {
         std::vector<Object*> critters;
         for (int index = 0; index < count; index++) {
-            if (sides[index] != side) {
+            if (sides[index] != wantedSide) {
                 continue;
             }
 

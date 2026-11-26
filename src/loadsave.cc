@@ -508,8 +508,6 @@ void _ResetLoadSave()
     MapDirErase(PROTO_DIR_NAME "\\" ITEMS_DIR_NAME "\\", PROTO_FILE_EXT);
 }
 
-// SaveGame
-// 0x47B88C
 // SFALL: SaveInCombatFix (LoadGameHook's CombatSaveTest). 1 - in combat the
 // game is saved only at the start of the player's turn, with every action
 // point and the Bonus Move points unspent; 2 - never in combat.
@@ -540,6 +538,8 @@ static bool lsgCombatSaveAllowed()
     return false;
 }
 
+// SaveGame
+// 0x47B88C
 int lsgSaveGame(LoadSaveMode mode)
 {
     if (!lsgCombatSaveAllowed()) {

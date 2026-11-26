@@ -10,6 +10,7 @@
 #include "game.h"
 #include "input.h"
 #include "map.h"
+#include "memory.h"
 #include "settings.h"
 #include "svga.h"
 #include "window_manager.h"
@@ -32,7 +33,10 @@ static constexpr float kMapBlurBrightness = 0.8f;
 
 static bool gMapBlurActive = false;
 static unsigned char* gMapBlurOriginalBuffer = nullptr;
-static std::vector<unsigned char> gMapBlurBuffer;
+
+// From internal_malloc, as every window buffer is: the window manager frees
+// whatever buffer the map window holds when the game is closed.
+static unsigned char* gMapBlurBuffer = nullptr;
 
 // RadsWarn.fx with sfall-mods.ini's [GameFX] (IconDelay=1500,
 // IconBlinkCount=2): a radiation sign fades in and out twice in 3 seconds,
@@ -109,33 +113,52 @@ static void mapBlurOn()
     int height = window->height;
     size_t size = static_cast<size_t>(width) * height;
 
-    std::vector<float> rgb(size * 3);
-    for (size_t index = 0; index < size; index++) {
-        colorToRgb(window->buffer[index], &(rgb[index * 3]));
+    // Four floats a colour, the last unused: the compiler turns each tap
+    // into one multiply and one add of a whole vector.
+    float palette[256][4] = {};
+    for (int color = 0; color < 256; color++) {
+        colorToRgb(static_cast<unsigned char>(color), palette[color]);
     }
 
-    std::vector<float> rows(size * 3);
+    // The horizontal pass of a row, kept for the seven rows the vertical
+    // pass reads at a time.
+    const size_t rowSize = static_cast<size_t>(width) * 4;
+    std::vector<float> rows(rowSize * 7);
+    int rowsBlurred = 0;
+
+    gMapBlurBuffer = static_cast<unsigned char*>(internal_malloc(size));
+    if (gMapBlurBuffer == nullptr) {
+        return;
+    }
+
     for (int y = 0; y < height; y++) {
-        for (int x = 0; x < width; x++) {
-            float sum[3] = { 0, 0, 0 };
-            for (int k = -3; k <= 3; k++) {
-                const float* src = &(rgb[(static_cast<size_t>(y) * width + std::clamp(x + k, 0, width - 1)) * 3]);
-                for (int c = 0; c < 3; c++) {
-                    sum[c] += src[c] * kMapBlurWeights[k + 3];
+        for (int last = std::min(y + 3, height - 1); rowsBlurred <= last; rowsBlurred++) {
+            const unsigned char* src = window->buffer + static_cast<size_t>(rowsBlurred) * width;
+            float* dest = &(rows[rowSize * (rowsBlurred % 7)]);
+            for (int x = 0; x < width; x++) {
+                bool inside = x >= 3 && x < width - 3;
+                float sum[4] = { 0, 0, 0, 0 };
+                for (int k = -3; k <= 3; k++) {
+                    const float* rgb = palette[src[inside ? x + k : std::clamp(x + k, 0, width - 1)]];
+                    for (int c = 0; c < 4; c++) {
+                        sum[c] += rgb[c] * kMapBlurWeights[k + 3];
+                    }
                 }
+                memcpy(dest + x * 4, sum, sizeof(sum));
             }
-            memcpy(&(rows[(static_cast<size_t>(y) * width + x) * 3]), sum, sizeof(sum));
         }
-    }
 
-    gMapBlurBuffer.resize(size);
-    for (int y = 0; y < height; y++) {
+        const float* taps[7];
+        for (int k = -3; k <= 3; k++) {
+            taps[k + 3] = &(rows[rowSize * (std::clamp(y + k, 0, height - 1) % 7)]);
+        }
+
         for (int x = 0; x < width; x++) {
-            float sum[3] = { 0, 0, 0 };
-            for (int k = -3; k <= 3; k++) {
-                const float* src = &(rows[(static_cast<size_t>(std::clamp(y + k, 0, height - 1)) * width + x) * 3]);
-                for (int c = 0; c < 3; c++) {
-                    sum[c] += src[c] * kMapBlurWeights[k + 3];
+            float sum[4] = { 0, 0, 0, 0 };
+            for (int k = 0; k < 7; k++) {
+                const float* src = taps[k] + x * 4;
+                for (int c = 0; c < 4; c++) {
+                    sum[c] += src[c] * kMapBlurWeights[k];
                 }
             }
 
@@ -151,22 +174,25 @@ static void mapBlurOn()
     // The tile engine keeps drawing into the window's own buffer; the screen
     // shows the blurred copy until the screens close.
     gMapBlurOriginalBuffer = window->buffer;
-    window->buffer = gMapBlurBuffer.data();
+    window->buffer = gMapBlurBuffer;
     gMapBlurActive = true;
     windowRefresh(gIsoWindow);
 }
 
 static void mapBlurOff()
 {
+    // A map window that is gone took the blurred buffer with it.
     Window* window = windowGetWindow(gIsoWindow);
-    if (window != nullptr && window->buffer == gMapBlurBuffer.data()) {
-        window->buffer = gMapBlurOriginalBuffer;
+    if (window != nullptr) {
+        if (window->buffer == gMapBlurBuffer) {
+            window->buffer = gMapBlurOriginalBuffer;
+        }
+        internal_free(gMapBlurBuffer);
     }
 
     gMapBlurActive = false;
     gMapBlurOriginalBuffer = nullptr;
-    gMapBlurBuffer.clear();
-    gMapBlurBuffer.shrink_to_fit();
+    gMapBlurBuffer = nullptr;
 
     if (window != nullptr) {
         windowRefresh(gIsoWindow);

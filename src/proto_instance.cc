@@ -257,12 +257,14 @@ int objectExamine(Object* critter, Object* target)
     return objectExamineFunc(critter, target, displayMonitorAddMessage);
 }
 
-// Performs examine (reading description) action and passes resulting text
-// to given callback.
-//
-// [critter] is a critter who's performing an action. Can be NULL.
-// [fn] can be called up to three times when [target] is an ammo.
-//
+// Puts a space for every line break written out as "\n".
+static void descriptionJoinLines(std::string& text)
+{
+    for (size_t pos = text.find("\\n"); pos != std::string::npos; pos = text.find("\\n", pos)) {
+        text.replace(pos, 2, " ");
+    }
+}
+
 // SFALL: Prints a description in which line breaks are written out as "\n":
 // the message monitor and the inventory start a new line there, the barter
 // screen, which shows one line, puts a space.
@@ -280,9 +282,7 @@ static void objectExaminePrintDescription(const char* description, void (*fn)(co
 
     std::string text(description);
     if (fn == gameDialogRenderSupplementaryMessage) {
-        for (size_t pos = text.find("\\n"); pos != std::string::npos; pos = text.find("\\n", pos)) {
-            text.replace(pos, 2, " ");
-        }
+        descriptionJoinLines(text);
         fn(text.c_str());
         return;
     }
@@ -302,6 +302,12 @@ static void objectExaminePrintDescription(const char* description, void (*fn)(co
     }
 }
 
+// Performs examine (reading description) action and passes resulting text
+// to given callback.
+//
+// [critter] is a critter who's performing an action. Can be NULL.
+// [fn] can be called up to three times when [target] is an ammo.
+//
 // 0x49AD88
 int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* string))
 {
@@ -362,9 +368,7 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
     if (!fullItemDescInBarter) {
         barterDescription.clear();
     } else if (!barterDescription.empty()) {
-        for (size_t pos = barterDescription.find("\\n"); pos != std::string::npos; pos = barterDescription.find("\\n", pos)) {
-            barterDescription.replace(pos, 2, " ");
-        }
+        descriptionJoinLines(barterDescription);
 
         if (barterDescription.length() > 160) {
             barterDescription.resize(158);
