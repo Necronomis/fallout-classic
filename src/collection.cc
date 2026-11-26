@@ -15,6 +15,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <io.h>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -246,6 +247,13 @@ void hostLog(const char* format, ...)
     fflush(gHostLog);
 }
 
+#ifndef _WIN32
+void closeOnExec(int fd)
+{
+    fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | FD_CLOEXEC);
+}
+#endif
+
 struct Child {
 #ifdef _WIN32
     HANDLE process = nullptr;
@@ -380,7 +388,10 @@ std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe,
     SECURITY_ATTRIBUTES attributes = { sizeof(attributes), nullptr, TRUE };
     if (!CreatePipe(&childInput, &child->input, &attributes, 0)) return nullptr;
     SetHandleInformation(child->input, HANDLE_FLAG_INHERIT, 0);
-    if (!CreatePipe(&child->output, &childOutput, &attributes, 0)) return nullptr;
+    if (!CreatePipe(&child->output, &childOutput, &attributes, 0)) {
+        CloseHandle(childInput);
+        return nullptr;
+    }
     SetHandleInformation(child->output, HANDLE_FLAG_INHERIT, 0);
     startup.dwFlags = STARTF_USESTDHANDLES;
     startup.hStdInput = childInput;
@@ -403,10 +414,26 @@ std::unique_ptr<Child> spawnChild(const std::string& id, const std::string& exe,
 #else
     int inPipe[2] = { -1, -1 };
     int outPipe[2] = { -1, -1 };
-    if (pipe(inPipe) != 0 || pipe(outPipe) != 0) return nullptr;
+    if (pipe(inPipe) != 0) return nullptr;
+    if (pipe(outPipe) != 0) {
+        close(inPipe[0]);
+        close(inPipe[1]);
+        return nullptr;
+    }
+    // The host's ends stay out of every engine started after this one: a
+    // chapter holding the write end of another's stdin would keep that one
+    // from seeing the host go away.
+    closeOnExec(inPipe[1]);
+    closeOnExec(outPipe[0]);
 
     pid_t pid = fork();
-    if (pid < 0) return nullptr;
+    if (pid < 0) {
+        close(inPipe[0]);
+        close(inPipe[1]);
+        close(outPipe[0]);
+        close(outPipe[1]);
+        return nullptr;
+    }
     if (pid == 0) {
         dup2(inPipe[0], STDIN_FILENO);
         dup2(outPipe[1], STDOUT_FILENO);
@@ -674,6 +701,14 @@ int collectionHostMain()
 {
     std::string logPath = joinPath(gRoot, "fallout-classic.log");
     gHostLog = fopen(logPath.c_str(), "w");
+    if (gHostLog != nullptr) {
+        // Engines are started with handle inheritance; the log is not theirs.
+#ifdef _WIN32
+        SetHandleInformation(reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(gHostLog))), HANDLE_FLAG_INHERIT, 0);
+#else
+        closeOnExec(fileno(gHostLog));
+#endif
+    }
     hostLog("host: %s, %zu chapters, title dir %s", gIniPath.c_str(), gChapters.size(), gTitleDir.c_str());
 
     std::unique_ptr<Child> current = spawnEngine(kTitleId);
