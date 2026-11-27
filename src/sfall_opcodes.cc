@@ -2534,31 +2534,199 @@ static void op_set_sfall_return(Program* program)
     hookCall->addReturnValueFromScript(program, value);
 }
 
-static void op_fs_copy(Program* program)
+// sfall's check of an fs_* opcode's arguments ([types]: i integer, s string,
+// n number): a wrong type is reported and the opcode does nothing, and the
+// script goes on.
+static bool fsPopArguments(Program* program, const char* opcodeName, const char* types, ProgramValue* args)
 {
-    char* source = programStackPopString(program);
-    char* path = programStackPopString(program);
-    programStackPushInteger(program, sfallFileSystemCopy(path, source));
-}
+    int count = static_cast<int>(strlen(types));
+    for (int index = count - 1; index >= 0; index--) {
+        args[index] = programStackPopValue(program);
+    }
 
-static void op_fs_find(Program* program)
-{
-    char* path = programStackPopString(program);
-    programStackPushInteger(program, sfallFileSystemFind(path));
+    for (int index = 0; index < count; index++) {
+        const ProgramValue& value = args[index];
+        switch (types[index]) {
+        case 'i':
+            if (!value.isInt()) {
+                programPrintError("%s() - argument #%d is not an integer.", opcodeName, index + 1);
+                return false;
+            }
+            break;
+        case 's':
+            if (!value.isString()) {
+                programPrintError("%s() - argument #%d is not a string.", opcodeName, index + 1);
+                return false;
+            }
+            break;
+        case 'n':
+            if (!value.isInt() && !value.isFloat()) {
+                programPrintError("%s() - argument #%d is not a number.", opcodeName, index + 1);
+                return false;
+            }
+            break;
+        }
+    }
+
+    return true;
 }
 
 static void op_fs_create(Program* program)
 {
-    int size = programStackPopInteger(program);
-    char* path = programStackPopString(program);
-    programPrintError("fs_create: not implemented!");
-    programStackPushInteger(program, -1);
+    ProgramValue args[2];
+    if (!fsPopArguments(program, "fs_create", "si", args)) {
+        programStackPushInteger(program, -1);
+        return;
+    }
+
+    programStackPushInteger(program, sfallFileSystemCreate(args[0].asString(program), args[1].integerValue));
+}
+
+static void op_fs_copy(Program* program)
+{
+    ProgramValue args[2];
+    if (!fsPopArguments(program, "fs_copy", "ss", args)) {
+        programStackPushInteger(program, -1);
+        return;
+    }
+
+    programStackPushInteger(program, sfallFileSystemCopy(args[0].asString(program), args[1].asString(program)));
+}
+
+static void op_fs_find(Program* program)
+{
+    ProgramValue args[1];
+    if (!fsPopArguments(program, "fs_find", "s", args)) {
+        programStackPushInteger(program, -1);
+        return;
+    }
+
+    programStackPushInteger(program, sfallFileSystemFind(args[0].asString(program)));
+}
+
+static void op_fs_write_byte(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_byte", "ii", args)) {
+        sfallFileSystemWriteByte(args[0].integerValue, args[1].integerValue);
+    }
+}
+
+static void op_fs_write_short(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_short", "ii", args)) {
+        sfallFileSystemWriteShort(args[0].integerValue, args[1].integerValue);
+    }
+}
+
+static void op_fs_write_int(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_int", "ii", args)) {
+        sfallFileSystemWriteInt(args[0].integerValue, args[1].integerValue);
+    }
+}
+
+// sfall 4: the number as a float, its four bytes written as fs_write_int
+// writes them. (sfall 4.3's Extended branch, Nevada's sfall-E, ran
+// fs_write_int here: an integer went in as it was and a float was refused.)
+static void op_fs_write_float(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_float", "in", args)) {
+        float value = args[1].asFloat();
+        int bits;
+        memcpy(&bits, &value, sizeof(bits));
+        sfallFileSystemWriteInt(args[0].integerValue, bits);
+    }
+}
+
+static void op_fs_write_string(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_string", "is", args)) {
+        sfallFileSystemWriteString(args[0].integerValue, args[1].asString(program));
+    }
+}
+
+static void op_fs_write_bstring(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_write_bstring", "is", args)) {
+        sfallFileSystemWriteBString(args[0].integerValue, args[1].asString(program));
+    }
+}
+
+static void op_fs_read_byte(Program* program)
+{
+    ProgramValue args[1];
+    programStackPushInteger(program, fsPopArguments(program, "fs_read_byte", "i", args) ? sfallFileSystemReadByte(args[0].integerValue) : 0);
+}
+
+static void op_fs_read_short(Program* program)
+{
+    ProgramValue args[1];
+    programStackPushInteger(program, fsPopArguments(program, "fs_read_short", "i", args) ? sfallFileSystemReadShort(args[0].integerValue) : 0);
+}
+
+static void op_fs_read_int(Program* program)
+{
+    ProgramValue args[1];
+    programStackPushInteger(program, fsPopArguments(program, "fs_read_int", "i", args) ? sfallFileSystemReadInt(args[0].integerValue) : 0);
+}
+
+// The four bytes fs_read_int reads, as a float. A wrong argument gives the
+// integer 0, as in sfall.
+static void op_fs_read_float(Program* program)
+{
+    ProgramValue args[1];
+    if (!fsPopArguments(program, "fs_read_float", "i", args)) {
+        programStackPushInteger(program, 0);
+        return;
+    }
+
+    int bits = sfallFileSystemReadInt(args[0].integerValue);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    programStackPushFloat(program, value);
 }
 
 static void op_fs_delete(Program* program)
 {
-    int id = programStackPopInteger(program);
-    sfallFileSystemDelete(id);
+    ProgramValue args[1];
+    if (fsPopArguments(program, "fs_delete", "i", args)) {
+        sfallFileSystemDelete(args[0].integerValue);
+    }
+}
+
+static void op_fs_size(Program* program)
+{
+    ProgramValue args[1];
+    programStackPushInteger(program, fsPopArguments(program, "fs_size", "i", args) ? sfallFileSystemSize(args[0].integerValue) : 0);
+}
+
+// A bad id gives 0, a wrong argument -1, as in sfall.
+static void op_fs_pos(Program* program)
+{
+    ProgramValue args[1];
+    programStackPushInteger(program, fsPopArguments(program, "fs_pos", "i", args) ? sfallFileSystemPos(args[0].integerValue) : -1);
+}
+
+static void op_fs_seek(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_seek", "ii", args)) {
+        sfallFileSystemSeek(args[0].integerValue, args[1].integerValue);
+    }
+}
+
+static void op_fs_resize(Program* program)
+{
+    ProgramValue args[2];
+    if (fsPopArguments(program, "fs_resize", "ii", args)) {
+        sfallFileSystemResize(args[0].integerValue, args[1].integerValue);
+    }
 }
 
 static void op_hero_select_win(Program* program)
@@ -2987,21 +3155,35 @@ void sfallOpcodesInit()
     // 0x81f9 - int   fs_find(string path)
     interpreterRegisterOpcode(0x81f9, op_fs_find);
     // 0x81fa - void  fs_write_byte(int id, int data)
+    interpreterRegisterOpcode(0x81fa, op_fs_write_byte);
     // 0x81fb - void  fs_write_short(int id, int data)
+    interpreterRegisterOpcode(0x81fb, op_fs_write_short);
     // 0x81fc - void  fs_write_int(int id, int data)
-    // 0x81fd - void  fs_write_float(int id, int data)
+    interpreterRegisterOpcode(0x81fc, op_fs_write_int);
+    // 0x81fd - void  fs_write_float(int id, float data)
+    interpreterRegisterOpcode(0x81fd, op_fs_write_float);
     // 0x81fe - void  fs_write_string(int id, string data)
+    interpreterRegisterOpcode(0x81fe, op_fs_write_string);
     // 0x8208 - void  fs_write_bstring(int id, string data)
+    interpreterRegisterOpcode(0x8208, op_fs_write_bstring);
     // 0x8209 - int   fs_read_byte(int id)
+    interpreterRegisterOpcode(0x8209, op_fs_read_byte);
     // 0x820a - int   fs_read_short(int id)
+    interpreterRegisterOpcode(0x820a, op_fs_read_short);
     // 0x820b - int   fs_read_int(int id)
+    interpreterRegisterOpcode(0x820b, op_fs_read_int);
     // 0x820c - float fs_read_float(int id)
+    interpreterRegisterOpcode(0x820c, op_fs_read_float);
     // 0x81ff - void  fs_delete(int id)
     interpreterRegisterOpcode(0x81ff, op_fs_delete);
     // 0x8200 - int   fs_size(int id)
+    interpreterRegisterOpcode(0x8200, op_fs_size);
     // 0x8201 - int   fs_pos(int id)
+    interpreterRegisterOpcode(0x8201, op_fs_pos);
     // 0x8202 - void  fs_seek(int id, int pos)
+    interpreterRegisterOpcode(0x8202, op_fs_seek);
     // 0x8203 - void  fs_resize(int id, int size)
+    interpreterRegisterOpcode(0x8203, op_fs_resize);
 
     // 0x8204 - int  get_proto_data(int pid, int offset)
     interpreterRegisterOpcode(0x8204, op_get_proto_data);
