@@ -3,6 +3,9 @@
 
 #include <stdio.h>
 
+#include <memory>
+#include <vector>
+
 #include <zlib.h>
 
 #include "dfile.h"
@@ -14,7 +17,17 @@ typedef enum XFileType {
     XFILE_TYPE_FILE,
     XFILE_TYPE_DFILE,
     XFILE_TYPE_GZFILE,
+    // SFALL: a file of the script file system (fs_create, fs_copy), read from
+    // memory.
+    XFILE_TYPE_MEMORY,
 } XFileType;
+
+// The data is shared with the script file system, so a stream left open
+// sees fs_resize and outlives fs_delete.
+typedef struct XMemoryFile {
+    std::shared_ptr<std::vector<unsigned char>> data;
+    size_t position;
+} XMemoryFile;
 
 // A universal database of files.
 typedef struct XBase {
@@ -40,6 +53,7 @@ typedef struct XFile {
         FILE* file;
         DFile* dfile;
         gzFile gzfile;
+        XMemoryFile* memory;
     };
 } XFile;
 
@@ -50,6 +64,7 @@ typedef struct XList {
 
 int xfileClose(XFile* stream);
 XFile* xfileOpen(const char* filename, const char* mode);
+XFile* xfileOpenMemory(const std::shared_ptr<std::vector<unsigned char>>& data);
 int xfilePrintFormatted(XFile* xfile, const char* format, ...);
 int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args);
 int xfileReadChar(XFile* stream);

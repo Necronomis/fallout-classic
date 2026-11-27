@@ -262,6 +262,7 @@ namespace {
         { kSfallMisc, "ObjCanSeeObj_ShootThru_Fix", CONTENT_CONFIG_MISC_SECTION, "obj_can_see_obj_shoot_thru_fix", "0" },
         { kSfallMisc, "SmallFrameFix", CONTENT_CONFIG_MISC_SECTION, "small_frame_fix", "0" },
         { kSfallMisc, "SaveInCombatFix", CONTENT_CONFIG_MISC_SECTION, "save_in_combat_fix", "0" },
+        { kSfallMisc, "UseFileSystemOverride", CONTENT_CONFIG_MISC_SECTION, "file_system_override", "1" },
         { kSfallScripts, "ExecuteStartFix", CONTENT_CONFIG_MISC_SECTION, "execute_start_fix", "0" },
         { kSfallMisc, "PlayIdleAnimOnReload", CONTENT_CONFIG_MISC_SECTION, "idle_anim_on_reload", "0" },
         { kSfallMisc, "SpeedInterfaceCounterAnims", CONTENT_CONFIG_MISC_SECTION, "interface_counter_anims", "0" },

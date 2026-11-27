@@ -38,8 +38,6 @@ static int gFileReadProgressChunkSize;
 // 0x673044 db_file_lists
 static FileList* gFileListHead;
 
-static File* fileOpenImpl(const char* filename, const char* mode, bool useAliases);
-
 // Opens file database.
 //
 // Returns -1 if [filePath1] was specified, but could not be opened by the
@@ -144,24 +142,19 @@ int fileClose(File* stream)
 // 0x4C5EC8 db_fopen
 File* fileOpen(const char* filename, const char* mode)
 {
-    return fileOpenImpl(filename, mode, true);
-}
-
-static File* fileOpenImpl(const char* filename, const char* mode, bool useAliases)
-{
+    // SFALL: a script file at this path is read instead (sfall's xfopen hook).
+    // sfall handed it out for writing too, and every write failed; here a
+    // file opened for writing is always the one on disk.
     bool readOnly = mode != nullptr
         && strchr(mode, 'r') != nullptr
         && strchr(mode, 'w') == nullptr
         && strchr(mode, 'a') == nullptr
         && strchr(mode, '+') == nullptr;
 
-    if (useAliases && readOnly) {
-        char resolvedPath[COMPAT_MAX_PATH];
-        if (sfallFileSystemResolveAlias(filename, resolvedPath, sizeof(resolvedPath))) {
-            File* stream = fileOpenImpl(resolvedPath, mode, false);
-            if (stream != nullptr) {
-                return stream;
-            }
+    if (readOnly) {
+        File* stream = sfallFileSystemOpen(filename);
+        if (stream != nullptr) {
+            return stream;
         }
     }
 
