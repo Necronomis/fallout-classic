@@ -37,6 +37,9 @@ static void xbaseExitHandler(void);
 static bool xlistEnumerateHandler(XListEnumerationContext* context);
 static bool xlistEnumerateDirectoriesHandler(XListEnumerationContext* context);
 static bool xlistAppend(XList* xlist, const char* name);
+static char* xmemoryReadString(char* string, int size, XMemoryFile* stream);
+static size_t xmemoryRead(void* ptr, size_t size, size_t count, XMemoryFile* stream);
+static int xmemorySeek(XMemoryFile* stream, long offset, int origin);
 
 // 0x6B24D0 paths
 static XBase* gXbaseHead;
@@ -91,6 +94,10 @@ int xfileClose(XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         rc = gzclose(stream->gzfile);
+        break;
+    case XFILE_TYPE_MEMORY:
+        delete stream->memory;
+        rc = 0;
         break;
     default:
         rc = fclose(stream->file);
@@ -175,6 +182,22 @@ XFile* xfileOpen(const char* filePath, const char* mode)
     return stream;
 }
 
+// SFALL: the stream sfall's FileSystem module substitutes for xfopen when a
+// script file has the path the game asks for.
+XFile* xfileOpenMemory(const std::shared_ptr<std::vector<unsigned char>>& data)
+{
+    XFile* stream = (XFile*)malloc(sizeof(*stream));
+    if (stream == nullptr) {
+        return nullptr;
+    }
+
+    memset(stream, 0, sizeof(*stream));
+    stream->type = XFILE_TYPE_MEMORY;
+    stream->memory = new XMemoryFile { data, 0 };
+
+    return stream;
+}
+
 // 0x4DF11C xfprintf
 int xfilePrintFormatted(XFile* stream, const char* format, ...)
 {
@@ -207,6 +230,10 @@ int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args)
     case XFILE_TYPE_GZFILE:
         rc = gzvprintf(stream->gzfile, format, args);
         break;
+    case XFILE_TYPE_MEMORY:
+        // SFALL: script files cannot be written by the game.
+        rc = -1;
+        break;
     default:
         rc = vfprintf(stream->file, format, args);
         break;
@@ -228,6 +255,13 @@ int xfileReadChar(XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         ch = gzgetc(stream->gzfile);
+        break;
+    case XFILE_TYPE_MEMORY:
+        if (stream->memory->position >= stream->memory->data->size()) {
+            ch = -1;
+        } else {
+            ch = (*stream->memory->data)[stream->memory->position++];
+        }
         break;
     default:
         ch = fgetc(stream->file);
@@ -253,6 +287,9 @@ char* xfileReadString(char* string, int size, XFile* stream)
     case XFILE_TYPE_GZFILE:
         result = compat_gzgets(stream->gzfile, string, size);
         break;
+    case XFILE_TYPE_MEMORY:
+        result = xmemoryReadString(string, size, stream->memory);
+        break;
     default:
         result = compat_fgets(string, size, stream->file);
         break;
@@ -274,6 +311,9 @@ int xfileWriteChar(int ch, XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         rc = gzputc(stream->gzfile, ch);
+        break;
+    case XFILE_TYPE_MEMORY:
+        rc = -1;
         break;
     default:
         rc = fputc(ch, stream->file);
@@ -297,6 +337,9 @@ int xfileWriteString(const char* string, XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         rc = gzputs(stream->gzfile, string);
+        break;
+    case XFILE_TYPE_MEMORY:
+        rc = -1;
         break;
     default:
         rc = fputs(string, stream->file);
@@ -332,6 +375,9 @@ size_t xfileRead(void* ptr, size_t size, size_t count, XFile* stream)
             elementsRead = bytesRead > 0 ? static_cast<size_t>(bytesRead) / size : 0;
         }
         break;
+    case XFILE_TYPE_MEMORY:
+        elementsRead = xmemoryRead(ptr, size, count, stream->memory);
+        break;
     default:
         elementsRead = fread(ptr, size, count, stream->file);
         break;
@@ -360,6 +406,9 @@ size_t xfileWrite(const void* ptr, size_t size, size_t count, XFile* stream)
         // parameters this function can return wrong result.
         elementsWritten = gzwrite(stream->gzfile, ptr, size * count);
         break;
+    case XFILE_TYPE_MEMORY:
+        elementsWritten = 0;
+        break;
     default:
         elementsWritten = fwrite(ptr, size, count, stream->file);
         break;
@@ -381,6 +430,9 @@ int xfileSeek(XFile* stream, long offset, int origin)
         break;
     case XFILE_TYPE_GZFILE:
         result = gzseek(stream->gzfile, offset, origin);
+        break;
+    case XFILE_TYPE_MEMORY:
+        result = xmemorySeek(stream->memory, offset, origin);
         break;
     default:
         result = fseek(stream->file, offset, origin);
@@ -404,6 +456,9 @@ long xfileTell(XFile* stream)
     case XFILE_TYPE_GZFILE:
         pos = gztell(stream->gzfile);
         break;
+    case XFILE_TYPE_MEMORY:
+        pos = static_cast<long>(stream->memory->position);
+        break;
     default:
         pos = ftell(stream->file);
         break;
@@ -424,6 +479,9 @@ void xfileRewind(XFile* stream)
     case XFILE_TYPE_GZFILE:
         gzrewind(stream->gzfile);
         break;
+    case XFILE_TYPE_MEMORY:
+        stream->memory->position = 0;
+        break;
     default:
         rewind(stream->file);
         break;
@@ -443,6 +501,11 @@ int xfileEof(XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         rc = gzeof(stream->gzfile);
+        break;
+    case XFILE_TYPE_MEMORY:
+        // SFALL: at the end as soon as the position reaches it, not only
+        // after a read has failed there.
+        rc = stream->memory->position >= stream->memory->data->size() ? 1 : 0;
         break;
     default:
         rc = feof(stream->file);
@@ -465,6 +528,9 @@ long xfileGetSize(XFile* stream)
         break;
     case XFILE_TYPE_GZFILE:
         fileSize = 0;
+        break;
+    case XFILE_TYPE_MEMORY:
+        fileSize = static_cast<long>(stream->memory->data->size());
         break;
     default:
         fileSize = getFileSize(stream->file);
@@ -955,6 +1021,78 @@ static bool xlistAppend(XList* xlist, const char* name)
     xlist->fileNamesLength++;
 
     return true;
+}
+
+// Reads a line the way fgets does. sfall's own xfgets for these files read on
+// past line ends to the next NUL byte and left a full buffer unterminated.
+static char* xmemoryReadString(char* string, int size, XMemoryFile* stream)
+{
+    const std::vector<unsigned char>& data = *stream->data;
+    if (stream->position >= data.size()) {
+        return nullptr;
+    }
+
+    int length = 0;
+    while (length < size - 1 && stream->position < data.size()) {
+        char ch = static_cast<char>(data[stream->position++]);
+        string[length++] = ch;
+        if (ch == '\n') {
+            break;
+        }
+    }
+    string[length] = '\0';
+
+    return string;
+}
+
+// sfall's xfread: whole elements only, a partial one at the end is not read.
+static size_t xmemoryRead(void* ptr, size_t size, size_t count, XMemoryFile* stream)
+{
+    if (size == 0) {
+        return 0;
+    }
+
+    const std::vector<unsigned char>& data = *stream->data;
+    unsigned char* dest = static_cast<unsigned char*>(ptr);
+    for (size_t index = 0; index < count; index++) {
+        if (stream->position > data.size() || data.size() - stream->position < size) {
+            return index;
+        }
+
+        memcpy(dest, data.data() + stream->position, size);
+        dest += size;
+        stream->position += size;
+    }
+
+    return count;
+}
+
+// sfall's xfseek moves anywhere, past the end too; a position before the
+// start is refused here (sfall wrapped it round to a huge one).
+static int xmemorySeek(XMemoryFile* stream, long offset, int origin)
+{
+    long long base;
+    switch (origin) {
+    case SEEK_SET:
+        base = 0;
+        break;
+    case SEEK_CUR:
+        base = static_cast<long long>(stream->position);
+        break;
+    case SEEK_END:
+        base = static_cast<long long>(stream->data->size());
+        break;
+    default:
+        return -1;
+    }
+
+    long long position = base + offset;
+    if (position < 0) {
+        return -1;
+    }
+
+    stream->position = static_cast<size_t>(position);
+    return 0;
 }
 
 } // namespace fallout
