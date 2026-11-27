@@ -564,6 +564,38 @@ void artRender(const FrmId& frmId, unsigned char* dest, int width, int height, i
     frmImage.unlock();
 }
 
+int artListAddName(ObjectType objectType, const char* fileName)
+{
+    if (!objectTypeIsValid(objectType) || fileName == nullptr) return -1;
+
+    size_t length = strlen(fileName);
+    if (length == 0 || length >= ART_NAME_SIZE) return -1;
+
+    char baseName[ART_NAME_SIZE];
+    strcpy(baseName, fileName);
+    char* dot = strchr(baseName, '.');
+    if (dot != nullptr) {
+        *dot = '\0';
+    }
+
+    int index = artListIndex(objectType, baseName);
+    if (index != -1) {
+        return index;
+    }
+
+    ArtListDescription* list = &(gArtListDescriptions[objectType]);
+    if (list->fileNamesLength > FrmId::kMaxFrameId) return -1;
+
+    char* fileNames = (char*)internal_realloc(list->fileNames, ART_NAME_SIZE * (list->fileNamesLength + 1));
+    if (fileNames == nullptr) return -1;
+
+    list->fileNames = fileNames;
+    char* entry = fileNames + ART_NAME_SIZE * list->fileNamesLength;
+    memset(entry, 0, ART_NAME_SIZE);
+    memcpy(entry, fileName, length);
+    return list->fileNamesLength++;
+}
+
 int artListIndex(ObjectType objectType, const char* name)
 {
     if (!objectTypeIsValid(objectType)) return -1;

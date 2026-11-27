@@ -573,6 +573,9 @@ ConstBuffer2D artGetFrameBuffer(const Art* art, int frame, Rotation rotation);
 CritterFrameId _art_alias_num(CritterFrameId index);
 int artCritterFrmIdShouldRun(const FrmId& frmId);
 int artListIndex(ObjectType objectType, const char* name);
+// CE: The index of |fileName| ("cursfaid.frm") in the list of |objectType|,
+// added at the end when the list does not have it; -1 when it cannot be.
+int artListAddName(ObjectType objectType, const char* fileName);
 
 // SFALL: hero appearance. Number of entries in critters.lst before the
 // player's copies, or 0 when the mod is off.

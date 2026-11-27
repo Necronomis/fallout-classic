@@ -18,6 +18,7 @@
 #include "combat.h"
 #include "content_config.h"
 #include "critter.h"
+#include "db.h"
 #include "dinput.h"
 #include "draw.h"
 #include "game.h"
@@ -2877,15 +2878,43 @@ int objectIsDoor(Object* object)
     return proto->scenery.type == SCENERY_TYPE_DOOR;
 }
 
+// A skill cursor is a number in intrface.lst (sfall's [Misc] skill cursors)
+// or, CE, a file name in art/intrface, which is added to the list, so one
+// setting serves chapters whose lists differ. A file that is not there keeps
+// the crosshair.
+static InterfaceFrameId skilldexCursor(const char* key)
+{
+    char* value;
+    if (!configGetString(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, key, &value) || value[0] == '\0') {
+        return InterfaceFrameId::MouseCursorUseCrosshair;
+    }
+
+    char* end;
+    long number = strtol(value, &end, 10);
+    if (*end == '\0') {
+        return static_cast<InterfaceFrameId>(number);
+    }
+
+    char path[COMPAT_MAX_PATH];
+    snprintf(path, sizeof(path), "art\\intrface\\%s", value);
+    int size;
+    if (dbGetFileSize(path, &size) != 0) {
+        return InterfaceFrameId::MouseCursorUseCrosshair;
+    }
+
+    int index = artListAddName(OBJ_TYPE_INTERFACE, value);
+    return index != -1 ? static_cast<InterfaceFrameId>(index) : InterfaceFrameId::MouseCursorUseCrosshair;
+}
+
 static void customMouseModeFrmsInit()
 {
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "first_aid", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_FIRST_AID]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "doctor", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_DOCTOR]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "lockpick", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_LOCKPICK]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "steal", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_STEAL]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "traps", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_TRAPS]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "science", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_SCIENCE]), InterfaceFrameId::MouseCursorUseCrosshair);
-    configGetEnum<InterfaceFrameId>(&gContentConfig, CONTENT_CONFIG_SKILLDEX_SECTION, "repair", &(gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_REPAIR]), InterfaceFrameId::MouseCursorUseCrosshair);
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_FIRST_AID] = skilldexCursor("first_aid");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_DOCTOR] = skilldexCursor("doctor");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_LOCKPICK] = skilldexCursor("lockpick");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_STEAL] = skilldexCursor("steal");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_TRAPS] = skilldexCursor("traps");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_SCIENCE] = skilldexCursor("science");
+    gGameMouseModeFrmIds[GAME_MOUSE_MODE_USE_REPAIR] = skilldexCursor("repair");
 }
 
 void gameMouseRefreshImmediately()
