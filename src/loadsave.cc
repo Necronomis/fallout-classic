@@ -52,6 +52,7 @@
 #include "settings.h"
 #include "sfall_callbacks.h"
 #include "sfall_ext.h"
+#include "sfall_filesystem.h"
 #include "sfall_global_scripts.h"
 #include "sfall_global_vars.h"
 #include "sfall_hero_appearance.h"
@@ -2016,6 +2017,24 @@ static int lsgPerformSaveGame()
         }
     }
 
+    // SFALL: the script files marked to be saved (sfallfs.sav). With none, a
+    // file an earlier save left in the slot goes (sfall left it there, to be
+    // loaded again with this save).
+    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\%s", "SAVEGAME", "SLOT", _slot_cursor + 1, "sfallfs.sav");
+    if (sfallFileSystemHasSaveData()) {
+        _flptr = fileOpen(_gmpath, "wb");
+        if (_flptr == nullptr || !sfallFileSystemSave(_flptr)) {
+            debugPrint("LOADSAVE: ** Error writing %s **\n", _gmpath);
+        }
+        if (_flptr != nullptr) {
+            fileClose(_flptr);
+        }
+    } else {
+        char fsSavePath[COMPAT_MAX_PATH];
+        snprintf(fsSavePath, sizeof(fsSavePath), "%s\\%s", _patches, _gmpath);
+        compat_remove(fsSavePath);
+    }
+
     char ceSavePath[COMPAT_MAX_PATH];
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     if (!ceSaveGameData(ceSavePath)) {
@@ -2143,6 +2162,14 @@ static int lsgLoadGameInSlot(int slot)
     char ceSavePath[COMPAT_MAX_PATH];
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     ceLoadGameData(ceSavePath);
+
+    // SFALL: sfallfs.sav, after the reset that emptied the script files.
+    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\%s", "SAVEGAME", "SLOT", _slot_cursor + 1, "sfallfs.sav");
+    _flptr = fileOpen(_gmpath, "rb");
+    if (_flptr != nullptr) {
+        sfallFileSystemLoad(_flptr);
+        fileClose(_flptr);
+    }
 
     snprintf(_str, sizeof(_str), "%s\\", "MAPS");
     MapDirErase(_str, "BAK");
