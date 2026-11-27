@@ -406,6 +406,9 @@ bool sfallFileSystemLoad(File* stream)
         return true;
     }
 
+    // The sizes come from the file; a size no script could have made, or more
+    // than is left in the file, is damage.
+    long fileSize = fileGetSize(stream);
     for (unsigned int index = 0; index < count; index++) {
         unsigned int size;
         char name[kNameSize];
@@ -413,7 +416,9 @@ bool sfallFileSystemLoad(File* stream)
         if (!readUInt32(stream, &size)
             || fileRead(name, 1, sizeof(name), stream) != sizeof(name)
             || !readUInt32(stream, &position)
-            || size > static_cast<unsigned int>(fileGetSize(stream) - fileTell(stream))) {
+            || size > static_cast<unsigned int>(kMaxFileSize)
+            || fileSize < fileTell(stream)
+            || size > static_cast<unsigned long>(fileSize - fileTell(stream))) {
             debugPrint("sfallfs.sav: file %u of %u is damaged\n", index + 1, count);
             return false;
         }
