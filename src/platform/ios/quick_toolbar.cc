@@ -1,6 +1,6 @@
 #include "quick_toolbar.h"
 
-#if defined(__APPLE__) && TARGET_OS_IOS
+#if (defined(__APPLE__) && TARGET_OS_IOS) || defined(__ANDROID__)
 
 #include <string.h>
 
@@ -223,4 +223,4 @@ bool quickToolbarHandleTap(int x, int y)
 
 } // namespace fallout
 
-#endif // defined(__APPLE__) && TARGET_OS_IOS
+#endif // (defined(__APPLE__) && TARGET_OS_IOS) || defined(__ANDROID__)

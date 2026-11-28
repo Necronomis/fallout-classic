@@ -396,6 +396,14 @@ if(IOS)
     )
 endif()
 
+# Fallout Classic: the iOS quick toolbar on Android too.
+if(ANDROID)
+    target_sources(${EXECUTABLE_NAME} PUBLIC
+        "src/platform/ios/quick_toolbar.h"
+        "src/platform/ios/quick_toolbar.cc"
+    )
+endif()
+
 if(WIN32)
     target_compile_definitions(${EXECUTABLE_NAME} PUBLIC
         _CRT_SECURE_NO_WARNINGS

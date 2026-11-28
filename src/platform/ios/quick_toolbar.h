@@ -7,7 +7,8 @@
 
 namespace fallout {
 
-#if defined(__APPLE__) && TARGET_OS_IOS
+// Fallout Classic: Android has the toolbar too.
+#if (defined(__APPLE__) && TARGET_OS_IOS) || defined(__ANDROID__)
 
 void quickToolbarInit();
 void quickToolbarFree();

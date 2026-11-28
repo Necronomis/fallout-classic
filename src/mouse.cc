@@ -376,7 +376,7 @@ void mouseHideCursor()
     }
 }
 
-#if __APPLE__ && TARGET_OS_IOS
+#if (__APPLE__ && TARGET_OS_IOS) || __ANDROID__
 // Checks whether a tap lands on an interface-bar button and, if so,
 // injects the corresponding keyCode so the cursor never moves.
 // Returns true if the tap was consumed (button injected or bare chrome hit).
@@ -422,8 +422,9 @@ static bool handleHudTapThrough(const Gesture& gesture)
     }
 
     // Tap landed on belt chrome (no button under it). Consume silently
-    // rather than teleporting the cursor to an inert region.
-    return true;
+    // rather than teleporting the cursor to an inert region. In trackpad
+    // mode the cursor does not move, so the tap clicks where it is.
+    return !touch_is_trackpad_mode();
 }
 #endif
 
@@ -533,7 +534,7 @@ void _mouse_info()
                 }
             }
 
-#if __APPLE__ && TARGET_OS_IOS
+#if (__APPLE__ && TARGET_OS_IOS) || __ANDROID__
             if (handleHudTapThrough(gesture)) {
                 goto tap_done;
             }

@@ -215,8 +215,13 @@ struct UISettings {
     // Disables map edges, including vanilla scroll blockers and CE hi-res stencil.
     bool ignore_map_edges = false;
 
-    // iOS quick-actions toolbar above the interface bar. No-op on other platforms.
+    // Quick skills toolbar above the interface bar, on iOS and Android. No-op
+    // on other platforms.
+#if __ANDROID__
+    bool quick_toolbar_visible = true;
+#else
     bool quick_toolbar_visible = false;
+#endif
 
     // TODO: add to setting window
     // Speed of various UI transition animations. 1.0 represents vanilla speeds.
