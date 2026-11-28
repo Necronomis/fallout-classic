@@ -109,7 +109,10 @@ int main(int argc, char* argv[])
 #if __ANDROID__
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    chdir(SDL_AndroidGetExternalStoragePath());
+    // Fallout Classic: the title or chapter the app started, else the
+    // app's storage, which holds the game on its own.
+    std::string ownDir = collectionOwnDir();
+    chdir(ownDir.empty() ? SDL_AndroidGetExternalStoragePath() : ownDir.c_str());
 #endif
 
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {

@@ -14,6 +14,10 @@ namespace fallout {
 //   chapter:  <chapter dir>/fallout2-ce.exe --handoff --collection <ini>
 //   title:    <title dir>/fallout2-ce.exe --handoff --collection <ini> --title
 //
+// Android has no host and one process at a time: the app starts the engine
+// with --handoff --collection <ini> and --title or --chapter <id>, and a
+// switch restarts the app into the next one.
+//
 // Protocol, one line per message, prefixed with "@@FC " because the engine's
 // own debug output may share stdout:
 //   chapter -> host: READY, SWITCH <id>, QUIT, NOTE <text> (logged only)
@@ -34,6 +38,11 @@ void collectionParseCommandLine(int argc, char** argv);
 bool collectionIsHost();
 bool collectionIsHandoff();
 bool collectionIsTitle();
+
+// The folder this engine runs in, when it starts without a host to put it
+// there (Android, where the app starts each chapter with --chapter <id> or
+// --title); empty otherwise.
+std::string collectionOwnDir();
 
 // Chapter side: the host has gone away (closed or killed).
 bool collectionHostGone();

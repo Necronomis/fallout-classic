@@ -28,10 +28,14 @@
 #ifdef _WIN32
 #include <SDL_syswm.h>
 #endif
+#if __ANDROID__
+#include <jni.h>
+#endif
 #include <lodepng.h>
 
 #include "color.h"
 #include "config.h"
+#include "debug.h"
 #include "palette.h"
 #include "svga.h"
 #include "window_manager.h"
@@ -48,6 +52,7 @@ constexpr int kReadyTimeoutMs = 180000;
 bool gHost = false;
 bool gHandoff = false;
 bool gTitle = false;
+std::string gChapterId;
 std::string gIniPath;
 std::string gRoot;
 std::string gTitleDir = "Title";
@@ -181,6 +186,42 @@ void readCommands()
     }
     gHostGone = true;
 }
+
+#if __ANDROID__
+// Android has no host: the app restarts itself into the next chapter
+// (MainActivity.switchChapter), which ends this process.
+void androidSwitchChapter(const std::string& id)
+{
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (env == nullptr || activity == nullptr) {
+        debugPrint("Collection: no activity to switch to %s with\n", id.c_str());
+        return;
+    }
+
+    // An exception left pending by an earlier call would make every call
+    // below fail.
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID method = env->GetMethodID(activityClass, "switchChapter", "(Ljava/lang/String;)V");
+    if (method != nullptr) {
+        jstring target = env->NewStringUTF(id.c_str());
+        env->CallVoidMethod(activity, method, target);
+        env->DeleteLocalRef(target);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    debugPrint("Collection: the switch to %s did not happen\n", id.c_str());
+    env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+#endif
 
 // Loading card: an indexed PNG in the collection's title folder, drawn over a
 // black screen and faded in with its own palette.
@@ -586,6 +627,8 @@ void collectionParseCommandLine(int argc, char** argv)
             gHandoff = true;
         } else if (strcmp(argv[i], "--title") == 0) {
             gTitle = true;
+        } else if (strcmp(argv[i], "--chapter") == 0 && i + 1 < argc) {
+            gChapterId = argv[++i];
         }
     }
 
@@ -614,16 +657,33 @@ bool collectionIsTitle() { return gTitle; }
 bool collectionHostGone() { return gHandoff && gHostGone; }
 const std::vector<CollectionChapter>& collectionChapters() { return gChapters; }
 
+std::string collectionOwnDir()
+{
+    if (gIniPath.empty()) return std::string();
+    if (gTitle) return joinPath(gRoot, gTitleDir);
+    const CollectionChapter* chapter = findChapter(gChapterId);
+    return chapter != nullptr ? joinPath(gRoot, chapter->dir) : std::string();
+}
+
 void collectionStartIo()
 {
+#if !__ANDROID__
     if (!gHandoff) return;
     ignoreBrokenPipe();
     std::thread(readCommands).detach();
+#endif
 }
 
 void collectionWaitForShow()
 {
     if (!gHandoff || gSdlWindow == nullptr) return;
+
+#if __ANDROID__
+    // Nothing to wait for: the previous chapter's process is already gone.
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    SDL_ShowWindow(gSdlWindow);
+    renderPresent();
+#else
 
     // If the host dies, a chapter carries on by itself; a title could not
     // start anything, so it goes too.
@@ -664,6 +724,7 @@ void collectionWaitForShow()
         GetForegroundWindow() == window ? "in front" : "NOT in front", attempts, foregroundPid);
     sendLine(note);
 #endif
+#endif
 }
 
 bool collectionSwitchTo(const std::string& id)
@@ -673,6 +734,16 @@ bool collectionSwitchTo(const std::string& id)
     gFailRequested = false;
     int card = showLoadingCard(id);
 
+#if __ANDROID__
+    androidSwitchChapter(id);
+    // The restart ends this process; still here after a few seconds, it did
+    // not happen.
+    for (int waited = 0; waited < 5000; waited += 16) {
+        SDL_PumpEvents();
+        renderPresent();
+        SDL_Delay(16);
+    }
+#else
 #ifdef _WIN32
     // Let the next chapter's window take the foreground from us.
     AllowSetForegroundWindow(ASFW_ANY);
@@ -688,6 +759,7 @@ bool collectionSwitchTo(const std::string& id)
     if (gExitRequested) {
         leaveNow();
     }
+#endif
 
     // The host could not start it: back to where we were.
     paletteFadeTo(gPaletteBlack);
@@ -697,8 +769,10 @@ bool collectionSwitchTo(const std::string& id)
 
 void collectionQuit()
 {
+#if !__ANDROID__
     if (!gHandoff) return;
     sendLine("QUIT");
+#endif
 }
 
 // "Fallout Classic.ini" holds one line, last=<id>.
