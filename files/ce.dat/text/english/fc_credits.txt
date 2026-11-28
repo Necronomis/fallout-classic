@@ -1,0 +1,110 @@
+; Fallout Classic credits, scrolled from the title screen's Credits button.
+; '@' a heading, '#' a grey line, anything else a name.
+@FALLOUT CLASSIC
+
+#by Necro
+
+
+
+@ORIGINAL GAMES BY
+Interplay Productions
+Black Isle Studios
+
+#Fallout (1997)
+#Fallout 2 (1998)
+
+
+
+@ENGINE
+Fallout 2 Community Edition
+alexbatalov and the fallout2-ce community
+
+sfall
+Timeslip, NovaRain, phobos2077
+and the sfall contributors
+
+#Fallout Classic's own engine work
+#built with Cortex, on Claude Code
+
+
+
+@FAN GAMES
+Fallout of Nevada
+Fallout: Sonora
+the Nevada Band
+
+#English releases
+Cambragol
+
+#sfall repacks
+NovaRain
+
+Fallout 1.5: Resurrection
+the Resurrection team
+
+Olympus 2207
+Nebesa Games
+
+#Fixed Edition
+Foxx
+
+#English text
+Keyboard Gecko, HogLord69
+
+
+
+@MODS
+Fallout Et Tu
+Rotators
+
+Restoration Project
+and Unofficial Patch
+BGforge, from killap's work
+
+EcCo
+phobos2077
+
+Talking Heads Addon
+Companion Expansion
+Goat_Boy
+
+Talking Heads Actually Talk
+Black_Electric
+and its volunteer voice cast
+
+Inventory Filter
+Mr.Stalin
+
+
+
+@VOICES
+#Original voicing by the games' casts
+#and THAT's volunteer voice cast
+
+#Completed voicing by
+Jay Rhyne
+
+#with voice changing by
+ElevenLabs
+
+
+
+@LEGAL
+#Fallout Classic is a free fan project,
+#presented as is, as fair use.
+
+#It holds no copyrighted game data.
+#You need your own copies
+#of Fallout and Fallout 2.
+
+#Fallout is a trademark of
+#Bethesda Softworks LLC.
+#This project is not made, approved
+#or endorsed by Bethesda or Interplay.
+
+#Every fan game and mod here
+#belongs to its makers.
+
+
+
+@THANK YOU FOR PLAYING

@@ -8,6 +8,7 @@
 #include "art.h"
 #include "collection.h"
 #include "color.h"
+#include "credits.h"
 #include "draw.h"
 #include "game_sound.h"
 #include "input.h"
@@ -32,12 +33,15 @@ constexpr int kPreviewWidth = 480;
 constexpr int kPreviewHeight = 270;
 constexpr int kListX = 572;
 constexpr int kListY = 128;
-constexpr int kRowHeight = 64;
+constexpr int kRowHeight = 52;
+// Credits and Quit share the last row, side by side.
+constexpr int kFooterGap = 8;
+constexpr int kFooterWidth = 180;
 constexpr int kNameFont = 104;
 constexpr int kTextFont = 101;
 
 struct Row {
-    std::string id; // empty for Quit
+    std::string id; // empty for Quit, "credits" for Credits
     std::string name;
     std::string when;
     std::string blurb;
@@ -112,7 +116,7 @@ void draw(const std::vector<Row>& rows, int selected, int pressed)
     const Row& current = rows[selected];
     blit(current.preview, gOriginX + kPreviewX, gOriginY + kPreviewY, false);
 
-    if (!current.id.empty()) {
+    if (!current.id.empty() && !current.blurb.empty()) {
         int y = gOriginY + kPreviewY + kPreviewHeight + 16;
         drawText(current.name, gOriginX + kPreviewX, y, kNameFont, COLOR_YELLOW_2);
         y += 30;
@@ -124,7 +128,7 @@ void draw(const std::vector<Row>& rows, int selected, int pressed)
 
     for (size_t index = 0; index < rows.size(); index++) {
         const Row& row = rows[index];
-        int x = gOriginX + kListX;
+        int x = row.hit.left;
         int y = row.hit.top;
         blit(static_cast<int>(index) == pressed ? gButtonDown : gButtonUp, x, y + 2, true);
         int nameColor = static_cast<int>(index) == selected ? COLOR_WHITE : COLOR_YELLOW_2;
@@ -171,7 +175,7 @@ void titleScreenRun()
     gButtonUp.lock(InterfaceFrameId::MainMenuButtonUp);
     gButtonDown.lock(InterfaceFrameId::MainMenuButtonDown);
 
-    std::vector<Row> rows(collectionChapters().size() + 1);
+    std::vector<Row> rows(collectionChapters().size() + 2);
     for (size_t index = 0; index < collectionChapters().size(); index++) {
         const CollectionChapter& chapter = collectionChapters()[index];
         Row& row = rows[index];
@@ -182,14 +186,22 @@ void titleScreenRun()
         std::string thumb = "art\\fc\\thumb_" + chapter.id + ".png";
         row.preview.lock(thumb.c_str());
     }
+    Row& credits = rows[rows.size() - 2];
+    credits.id = "credits";
+    credits.name = "CREDITS";
+    credits.preview.lock("art\\fc\\thumb_title.png");
     Row& quit = rows.back();
     quit.name = "QUIT";
     quit.preview.lock("art\\fc\\thumb_title.png");
 
-    for (size_t index = 0; index < rows.size(); index++) {
-        int y = gOriginY + kListY + static_cast<int>(index) * kRowHeight + (index + 1 == rows.size() ? 12 : 0);
+    size_t chapterCount = rows.size() - 2;
+    for (size_t index = 0; index < chapterCount; index++) {
+        int y = gOriginY + kListY + static_cast<int>(index) * kRowHeight;
         rows[index].hit = { gOriginX + kListX, y, gOriginX + kListX + 360, y + kRowHeight - 8 };
     }
+    int footerY = gOriginY + kListY + static_cast<int>(chapterCount) * kRowHeight + kFooterGap;
+    credits.hit = { gOriginX + kListX, footerY, gOriginX + kListX + kFooterWidth - 8, footerY + kRowHeight - 16 };
+    quit.hit = { gOriginX + kListX + kFooterWidth, footerY, gOriginX + kListX + 2 * kFooterWidth - 8, footerY + kRowHeight - 16 };
 
     if (!backgoundSoundIsPlaying()) {
         _gsound_background_play_level_music("07desert", GameSoundReadLimitMode::LimitBefore);
@@ -197,7 +209,7 @@ void titleScreenRun()
 
     int selected = 0;
     std::string last = collectionLastChapter();
-    for (size_t index = 0; index + 1 < rows.size(); index++) {
+    for (size_t index = 0; index + 2 < rows.size(); index++) {
         if (rows[index].id == last) selected = static_cast<int>(index);
     }
     draw(rows, selected, -1);
@@ -242,7 +254,7 @@ void titleScreenRun()
             draw(rows, ++selected, -1);
         } else if (key == KEY_RETURN) {
             chosen = selected;
-        } else if (key >= '1' && key < '1' + static_cast<int>(rows.size()) - 1) {
+        } else if (key >= '1' && key < '1' + static_cast<int>(rows.size()) - 2) {
             chosen = key - '1';
         } else if (collectionHostGone()) {
             // Nothing can be started without the host.
@@ -260,6 +272,15 @@ void titleScreenRun()
             if (rows[chosen].id.empty()) {
                 collectionQuit();
                 break;
+            }
+
+            if (rows[chosen].id == "credits") {
+                creditsOpen("fc_credits.txt", InterfaceFrameId::Invalid, false);
+                colorPaletteLoad("color.pal");
+                draw(rows, chosen, -1);
+                paletteFadeTo(_cmap);
+                mouseShowCursor();
+                continue;
             }
 
             // Only comes back if the host could not start the chapter.
