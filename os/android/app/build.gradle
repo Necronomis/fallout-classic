@@ -90,13 +90,15 @@ def assertSdlJavaBindingsMatch = { String variantName ->
 
 android {
     compileSdk 32
+    // Fallout Classic: pinned, or AGP 7.2 asks for its default NDK r21.
+    ndkVersion '27.2.12479018'
 
     defaultConfig {
-        applicationId 'com.alexbatalov.fallout2ce'
+        applicationId 'com.necro.falloutclassic'
         minSdk 24
         targetSdk 32
-        versionCode 4
-        versionName '1.3.0'
+        versionCode 2026112700
+        versionName '2026.11.27'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static'
@@ -104,7 +106,8 @@ android {
                 if (project.hasProperty('nativeBuildType')) {
                     arguments "-DCMAKE_BUILD_TYPE=${project.property('nativeBuildType')}"
                 }
-                abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+                // Fallout Classic: arm64 for phones, x86_64 for the emulator.
+                abiFilters 'arm64-v8a', 'x86_64'
 
                 // TODO: Remove once format issues are resolved.
                 cppFlags '-Wno-format-security'
@@ -191,6 +194,7 @@ android {
         externalNativeBuild {
             cmake {
                 path '../../../CMakeLists.txt'
+                version '3.22.1'
             }
         }
     }
