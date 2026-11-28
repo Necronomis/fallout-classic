@@ -43,6 +43,13 @@
     <!-- <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" /> -->
     <!-- <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" /> -->
 
+    <!-- Fallout Classic: the installer reads the player's game folders and
+         the Download folder by their paths (SetupActivity). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Fallout Classic: the installer downloads the release parts. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Allow access to the vibrator -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -60,6 +67,8 @@
     <application android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
+        android:requestLegacyExternalStorage="true"
+        android:extractNativeLibs="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:hardwareAccelerated="true" >
 
@@ -94,8 +103,21 @@
             -->
         </activity>
 
-        <activity android:name=".ImportActivity"
-            android:theme="@style/AppTheme">
+        <activity android:name=".SetupActivity"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:exported="false">
+        </activity>
+
+        <!-- Fallout Classic: the switch between chapters (RestartActivity.java),
+             in a process of its own. -->
+        <activity android:name=".RestartActivity"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:screenOrientation="landscape"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false">
         </activity>
     </application>
 

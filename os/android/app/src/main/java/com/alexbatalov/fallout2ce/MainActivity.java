@@ -3,6 +3,7 @@ package com.alexbatalov.fallout2ce;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
@@ -31,20 +32,39 @@ public class MainActivity extends SDLActivity {
             getWindow().setAttributes(attributes);
         }
 
-        final File externalFilesDir = getExternalFilesDir(null);
+        // Fallout Classic: the installer writes .installed last (installer/
+        // android.go); until then the app is setting itself up.
+        if (!new File(getExternalFilesDir(null), ".installed").exists()) {
+            final Intent intent = new Intent(this, SetupActivity.class);
+            startActivity(intent);
 
-        final File configFile = new File(externalFilesDir, "fallout2.cfg");
-        if (!configFile.exists()) {
-            final File masterDatFile = new File(externalFilesDir, "master.dat");
-            final File critterDatFile = new File(externalFilesDir, "critter.dat");
-            if (!masterDatFile.exists() || !critterDatFile.exists()) {
-                final Intent intent = new Intent(this, ImportActivity.class);
-                startActivity(intent);
-
-                noExit = true;
-                finish();
-            }
+            noExit = true;
+            finish();
         }
+    }
+
+    // Fallout Classic: the title screen, or the chapter the title (or a
+    // chapter leaving for it) asked RestartActivity for, in collection.ini
+    // at the top of the app's storage (collection.cc).
+    @Override
+    protected String[] getArguments() {
+        final String collection = new File(getExternalFilesDir(null), "collection.ini").getAbsolutePath();
+        final String chapter = getIntent().getStringExtra(RestartActivity.EXTRA_CHAPTER);
+        if (chapter == null || chapter.equals("title")) {
+            return new String[] { "--handoff", "--collection", collection, "--title" };
+        }
+        return new String[] { "--handoff", "--collection", collection, "--chapter", chapter };
+    }
+
+    // Fallout Classic: the engine's switch to another chapter or the title
+    // (collection.cc). Called on the game's thread; ends this process.
+    public void switchChapter(String chapter) {
+        final Intent intent = new Intent(this, RestartActivity.class);
+        intent.putExtra(RestartActivity.EXTRA_CHAPTER, chapter);
+        intent.putExtra(RestartActivity.EXTRA_PID, Process.myPid());
+        startActivity(intent);
+        overridePendingTransition(0, 0);
+        Process.killProcess(Process.myPid());
     }
 
     @Override

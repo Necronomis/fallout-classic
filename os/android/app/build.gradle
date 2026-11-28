@@ -88,6 +88,32 @@ def assertSdlJavaBindingsMatch = { String variantName ->
     }
 }
 
+// Fallout Classic: the installer (the PC installer's Go program, ../installer
+// beside the engine, or -PfcInstaller=DIR) built for the phone and the
+// emulator as libfcsetup.so, and the engine's gl_highlighting.int it gives
+// the chapters. -PfcSetupLdflags passes -ldflags to the Go build, e.g.
+// "-X main.BaseURL=http://10.0.2.2:8000" for a test server.
+def fcSetupLibs = file("${buildDir}/fcsetup/jniLibs")
+def fcSetupAssets = file("${buildDir}/fcsetup/assets")
+
+tasks.register('buildFcSetup', Exec) {
+    def installerDir = file(project.findProperty('fcInstaller') ?: "${rootDir}/../../../installer")
+    def ldflags = project.findProperty('fcSetupLdflags') ?: ''
+    inputs.dir installerDir
+    inputs.property 'ldflags', ldflags
+    outputs.dir fcSetupLibs
+    commandLine 'sh', "${rootDir}/build-setup.sh", installerDir, fcSetupLibs, android.ndkDirectory, ldflags
+}
+
+tasks.register('copyFcSetupAssets', Copy) {
+    from "${rootDir}/../../files/ce.dat/scripts/gl_highlighting.int"
+    into fcSetupAssets
+}
+
+tasks.named('preBuild') {
+    dependsOn 'buildFcSetup', 'copyFcSetupAssets'
+}
+
 android {
     compileSdk 32
     // Fallout Classic: pinned, or AGP 7.2 asks for its default NDK r21.
@@ -97,8 +123,8 @@ android {
         applicationId 'com.necro.falloutclassic'
         minSdk 24
         targetSdk 32
-        versionCode 2026112700
-        versionName '2026.11.27'
+        versionCode 2026112801
+        versionName '2026.11.28.1'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static'
@@ -163,6 +189,19 @@ android {
             // builds, hence `findByName`.
             signingConfig signingConfigs.findByName('release')
         }
+    }
+
+    // Fallout Classic: the installer is run as a program from the native
+    // library folder, so the libraries are unpacked there at install.
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+
+    sourceSets.main {
+        jniLibs.srcDir fcSetupLibs
+        assets.srcDir fcSetupAssets
     }
 
     compileOptions {
