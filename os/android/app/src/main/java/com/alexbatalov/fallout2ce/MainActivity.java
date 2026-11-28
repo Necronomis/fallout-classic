@@ -5,6 +5,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
 import android.view.DisplayCutout;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
@@ -70,6 +73,28 @@ public class MainActivity extends SDLActivity {
             }
         }
         return insets;
+    }
+
+    // Fallout Classic: every key Android delivers goes to the game's log
+    // (controller.cc), so a phone's own buttons can be found from it, even
+    // those SDL has no key for. Letters typed on the on-screen keyboard are
+    // left out.
+    private static native void nativeLogKey(int keyCode, String keyName, int scanCode, int source, String deviceName);
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+            && event.getRepeatCount() == 0
+            && !(event.getDeviceId() == KeyCharacterMap.VIRTUAL_KEYBOARD && event.isPrintingKey())) {
+            final InputDevice device = event.getDevice();
+            try {
+                nativeLogKey(event.getKeyCode(), KeyEvent.keyCodeToString(event.getKeyCode()), event.getScanCode(),
+                    event.getSource(), device != null ? device.getName() : null);
+            } catch (UnsatisfiedLinkError e) {
+                // The game's library is not loaded yet.
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

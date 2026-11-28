@@ -6,6 +6,7 @@
 #include "audio_engine.h"
 #include "collection.h"
 #include "color.h"
+#include "controller.h"
 #include "debug.h"
 #include "delay.h"
 #include "dinput.h"
@@ -165,6 +166,8 @@ int inputInit()
     buildNormalizedQwertyKeys();
     _GNW95_clear_time_stamps();
 
+    controllerInit();
+
     gInputEventQueueWriteIndex = 0;
     gInputEventQueueReadIndex = -1;
     _input_mx = -1;
@@ -180,6 +183,7 @@ int inputInit()
 // 0x4C8B40
 void inputExit()
 {
+    controllerExit();
     _GNW95_input_init();
     mouseFree();
     keyboardFree();
@@ -1079,6 +1083,16 @@ void _GNW95_process_message()
             }
             break;
         }
+        case SDL_CONTROLLERDEVICEADDED:
+        case SDL_CONTROLLERDEVICEREMOVED:
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+        case SDL_CONTROLLERAXISMOTION:
+        case SDL_JOYDEVICEADDED:
+        case SDL_JOYDEVICEREMOVED:
+        case SDL_JOYBUTTONDOWN:
+            controllerHandleEvent(&e);
+            break;
         case SDL_WINDOWEVENT:
             switch (e.window.event) {
             case SDL_WINDOWEVENT_EXPOSED:
@@ -1112,6 +1126,7 @@ void _GNW95_process_message()
     }
 
     touch_process_gesture();
+    controllerTick();
     quickActionsTick();
 
     if (gProgramIsActive && !keyboardIsDisabled()) {
@@ -1164,6 +1179,10 @@ static void _GNW95_process_key(KeyboardData* data)
 
     // Ignore keys which were remapped to -1.
     if (data->key == -1) {
+        // Fallout Classic: logged, so a device's own buttons can be found.
+        if (data->down == 1) {
+            debugPrint("Key: %s (scan code %d) is not a game key\n", SDL_GetScancodeName(static_cast<SDL_Scancode>(scanCode)), scanCode);
+        }
         return;
     }
 

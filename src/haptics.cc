@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 
+#include "controller.h"
 #include "debug.h"
 #include "input.h"
 #include "settings.h"
@@ -9,9 +10,10 @@
 namespace fallout {
 
 // Fallout Classic: short vibrations for what the player does and what
-// happens to him ([input] haptics). On Android the phone's vibrator is
-// SDL's haptic device "VIBRATOR_SERVICE" (VibrationEffect with an amplitude
-// on Android 8 and later). Elsewhere there is no device haptic.
+// happens to him ([input] haptics), on the controller while one is in use,
+// else on Android the phone's vibrator: SDL's haptic device
+// "VIBRATOR_SERVICE" (VibrationEffect with an amplitude on Android 8 and
+// later). Elsewhere there is no device haptic.
 
 struct HapticPulseDescription {
     const char* name;
@@ -81,8 +83,9 @@ void hapticsPulse(HapticPulse pulse)
     const HapticPulseDescription& description = kHapticPulses[pulse];
     float strength = description.strength * settings.input.haptics / 100.0f;
 
-    bool played = false;
-    if (gHaptic != nullptr) {
+    // The controller in the player's hands, else the phone.
+    bool played = controllerRumble(strength, description.length);
+    if (!played && gHaptic != nullptr) {
         played = SDL_HapticRumblePlay(gHaptic, strength, description.length) == 0;
     }
 

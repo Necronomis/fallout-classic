@@ -342,6 +342,8 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/sfall_callbacks.h"
     "src/touch.cc"
     "src/touch.h"
+    "src/controller.cc"
+    "src/controller.h"
     "src/haptics.cc"
     "src/haptics.h"
     "src/quick_actions.cc"

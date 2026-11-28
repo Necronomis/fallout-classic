@@ -283,6 +283,8 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(touch_hold_deadzone, clamp(0, 100));
     SETTING_P(touch_snap_radius, clamp(0, 100));
     SETTING_P(haptics, clamp(0, 100));
+    SETTING_P(controller_cursor_speed, clamp(10, 1000));
+    SETTING_P(controller_cursor_acceleration, clamp(0, 1000));
 #undef SECT
 
 #define SECT ui
@@ -425,6 +427,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(window_width, clamp(200, 1920));
     SETTING_P(window_height, clamp(100, 1080));
     SETTING(console_output_path);
+    SETTING(virtual_controller);
 #undef SECT
 
 #define SECT combat_ai

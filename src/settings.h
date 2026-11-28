@@ -146,6 +146,12 @@ struct InputSettings {
     // Vibration strength in percent for clicks, hits, a level-up and the
     // long press, on the phone (and the controller in use); 0 is off.
     int haptics = 60;
+    // Controller cursor speed in percent; 100 crosses 480 game pixels in a
+    // second with the left stick all the way over.
+    int controller_cursor_speed = 100;
+    // How much faster the cursor gets over a second of the stick held all
+    // the way over, in percent of the speed; 0 keeps it even.
+    int controller_cursor_acceleration = 100;
 };
 
 struct UISettings {
@@ -395,6 +401,9 @@ struct DebugSettings {
     int window_width = 300;
     int window_height = 192;
     std::string console_output_path;
+    // Fallout Classic: a virtual controller driven from
+    // virtual_controller.txt in the game folder, for tests (controller.cc).
+    bool virtual_controller = false;
 };
 
 struct CombatAiSettings {

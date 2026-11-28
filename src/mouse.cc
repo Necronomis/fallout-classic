@@ -2,11 +2,14 @@
 
 #include <stdlib.h>
 
+#include <algorithm>
+
 #if __APPLE__
 #include <TargetConditionals.h>
 #endif
 
 #include "color.h"
+#include "controller.h"
 #include "dinput.h"
 #include "input.h"
 #include "interface.h"
@@ -682,6 +685,26 @@ void _mouse_info()
     if (mouseDeviceUsesRelativeMode()) {
         x = (int)(x * gMouseSensitivity);
         y = (int)(y * gMouseSensitivity);
+    }
+
+    // Fallout Classic: a game controller moves the cursor and holds the
+    // buttons too. With the system's cursor in charge (windowed), the system
+    // cursor is moved along.
+    int controllerDx;
+    int controllerDy;
+    MouseButtonEvent controllerButtons;
+    if (controllerGetMouse(&controllerDx, &controllerDy, &controllerButtons)) {
+        buttons |= controllerButtons;
+        if (controllerDx != 0 || controllerDy != 0) {
+            if (mouseDeviceUsesRelativeMode()) {
+                x += controllerDx;
+                y += controllerDy;
+            } else {
+                x = std::clamp(gMouseCursorX + _mouse_hotx + controllerDx, _scr_size.left, _scr_size.right);
+                y = std::clamp(gMouseCursorY + _mouse_hoty + controllerDy, _scr_size.top, _scr_size.bottom);
+                mouseDeviceSetLogicalPosition(x, y);
+            }
+        }
     }
 
     _mouse_simulate_input(x, y, buttons);
