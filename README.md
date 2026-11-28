@@ -43,9 +43,25 @@ both need a new game. Your own installs are only read, never changed.
 
 ### Linux and Steam Deck
 
-Download `fallout-classic-setup` (no `.exe`) from the release, make it executable and run it.
+Download `fallout-classic-setup-linux` from the release, make it executable and run it.
 It finds Steam libraries the same way. Then add `Fallout Classic.exe` to Steam as a non-Steam
 game and run it with Proton.
+
+### Android
+
+Download `fallout-classic-<version>-android.apk` from the release. Copy your `Fallout` and
+`Fallout 2` folders (whole, from Steam's `steamapps\common` or GOG's install folder) into the
+phone's Download folder, then install and open the app. It asks for access to all files (that is
+how it reads the two folders), then for the two folders, and puts the game together on the phone
+the same way the PC installer does. It needs about 11 GB free and downloads about 8 GB; parts
+already in the Download folder are used instead. Keep the screen on while it works; if it stops,
+press Install again and it carries on. Afterwards you can delete the two folders and any parts
+from Download.
+
+The app starts on the title screen. Touch moves the cursor like a trackpad and a tap clicks; the
+buttons beside the picture are the quick actions; the phone's Back button is Escape. Moving
+between the title and a chapter restarts the app, which takes a few seconds. A controller works
+as on PC.
 
 ## Playing
 
@@ -112,7 +128,9 @@ The engine builds like fallout2-ce (CMake, C++17):
     out/linux/ce-dat-tool create files/ce.dat out/ce.dat
 
 Windows builds cross-compile with MinGW (`cmake/toolchain/`) or build with Visual Studio.
-The installer is in [installer/](installer/) (Go 1.22: `go build`).
+The installer is in [installer/](installer/) (Go 1.22: `go build`). The Android app is in
+[os/android](os/android/) (Gradle, NDK r27, JDK 17); it carries the installer built for Android,
+so give Gradle its folder: `./gradlew assembleRelease -PfcInstaller=<repo>/installer`.
 
 What this fork adds to fallout2-ce: the collection title screen and chapter switching, the fan
 games' engine rules (Nevada's, Sonora's, Resurrection's and Olympus's own exe changes), EcCo's
