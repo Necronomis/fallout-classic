@@ -233,6 +233,14 @@ struct UISettings {
     bool quick_toolbar_visible = false;
 #endif
 
+    // Fallout Classic: the thumb bar of touch buttons at one side of the game
+    // picture (thumb_bar.cc): "right", "left" or "off".
+#if __ANDROID__
+    std::string thumb_bar = "right";
+#else
+    std::string thumb_bar = "off";
+#endif
+
     // TODO: add to setting window
     // Speed of various UI transition animations. 1.0 represents vanilla speeds.
     double anim_speed = 1.0;

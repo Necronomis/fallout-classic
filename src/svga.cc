@@ -26,6 +26,7 @@
 #include "scan_unimplemented.h"
 #include "settings.h"
 #include "text_font.h"
+#include "thumb_bar.h"
 #include "tile.h"
 #include "win32.h"
 #include "window_manager.h"
@@ -664,6 +665,7 @@ void renderPresent()
     }
     // render movie SDL texture if present
     movieRenderDirectOverlay();
+    thumbBarRender(gSdlRenderer);
     SDL_RenderPresent(gSdlRenderer);
 }
 

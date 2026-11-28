@@ -21,7 +21,9 @@
    [Highlighting]: the highlight is shown whenever the player is on the map
    and not in combat, without the key (touch screens have no Alt), and kept up
    to date like a held key; the map is redrawn only when an outline changes.
-   Without AlwaysOn the script does exactly what sfall's does. Built into
+   The engine's highlight toggle (the thumb bar, the controller) pauses it
+   with the sfall global FC_HLOFF. Without AlwaysOn the script does exactly
+   what sfall's does. Built into
    files/ce.dat/scripts/gl_highlighting.int from ref/sfall/artifacts/mods with
    ref/sslc: sslc -q -p -l -O2 -s gl_highlighting.ssl (with the Fallout
    Classic lines taken out, that gives sfall's .int byte for byte).
@@ -226,7 +228,11 @@ procedure start begin
       if alwaysOn then set_global_script_repeat(REPEAT_FRAMES);
    end else begin
       if alwaysOn then begin
-         if not get_game_mode then call ToggleHighlight(true);
+         if get_sfall_global_int("FC_HLOFF") then begin
+            if isHighlight then call ToggleHighlight(false);
+         end else if not get_game_mode then begin
+            call ToggleHighlight(true);
+         end
       end else if isHighlight and not(get_game_mode bwand bwnot(COMBAT bwor PCOMBAT)) then begin
          call ToggleHighlight(true);
       end

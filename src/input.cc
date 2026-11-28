@@ -16,11 +16,13 @@
 #include "memory.h"
 #include "mouse.h"
 #include "movie.h"
+#include "quick_actions.h"
 #include "sfall_kb_helpers.h"
 #include "settings.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
 #include "text_font.h"
+#include "thumb_bar.h"
 #include "touch.h"
 #include "win32.h"
 #include "window_manager.h"
@@ -1044,13 +1046,19 @@ void _GNW95_process_message()
             handleMouseEvent(&e);
             break;
         case SDL_FINGERDOWN:
-            touch_handle_start(&(e.tfinger));
+            if (!thumbBarHandleFingerEvent(&e)) {
+                touch_handle_start(&(e.tfinger));
+            }
             break;
         case SDL_FINGERMOTION:
-            touch_handle_move(&(e.tfinger));
+            if (!thumbBarHandleFingerEvent(&e)) {
+                touch_handle_move(&(e.tfinger));
+            }
             break;
         case SDL_FINGERUP:
-            touch_handle_end(&(e.tfinger));
+            if (!thumbBarHandleFingerEvent(&e)) {
+                touch_handle_end(&(e.tfinger));
+            }
             break;
         case SDL_KEYDOWN:
         case SDL_KEYUP: {
@@ -1104,6 +1112,7 @@ void _GNW95_process_message()
     }
 
     touch_process_gesture();
+    quickActionsTick();
 
     if (gProgramIsActive && !keyboardIsDisabled()) {
         // NOTE: Uninline

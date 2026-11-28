@@ -303,6 +303,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(ignore_scroll_limit);
     SETTING(ignore_map_edges);
     SETTING(quick_toolbar_visible);
+    SETTING(thumb_bar);
     SETTING_P(anim_speed, clamp(0.1, 100.0));
     SETTING_P(combat_panel_anim_delay, clamp(0, 65535));
     SETTING_P(dialog_panel_anim_delay, clamp(0, 255));

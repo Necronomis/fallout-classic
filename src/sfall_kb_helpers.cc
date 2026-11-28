@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "interface.h"
+#include "kb.h"
 #include "settings.h"
 #include "sfall_script_hooks.h"
 #include "svga.h"
@@ -312,8 +313,43 @@ bool sfall_kb_is_key_pressed(int key)
         return false;
     }
 
+    // Fallout Classic: a key the game took as held from a pushed event (the
+    // touch controls' and the controller's typed keys) is held too, as sfall
+    // sees keys its own tap_key injects.
     const Uint8* state = SDL_GetKeyboardState(nullptr);
-    return state[scancode] != 0;
+    return state[scancode] != 0 || gPressedPhysicalKeys[scancode] != KEY_STATE_UP;
+}
+
+void sfall_kb_type_key_combination(int modifierKey, int key)
+{
+    SDL_Scancode modifier = get_scancode_from_key(modifierKey);
+    SDL_Scancode scancode = get_scancode_from_key(key);
+    if (modifier == SDL_SCANCODE_UNKNOWN || scancode == SDL_SCANCODE_UNKNOWN) {
+        return;
+    }
+
+    SDL_Event event;
+    SDL_zero(event);
+    event.key.windowID = gSdlWindow != nullptr ? SDL_GetWindowID(gSdlWindow) : 0;
+
+    const SDL_Scancode sequence[] = { modifier, scancode, scancode, modifier };
+    for (int index = 0; index < 4; index++) {
+        bool pressed = index < 2;
+        event.type = pressed ? SDL_KEYDOWN : SDL_KEYUP;
+        event.key.timestamp = SDL_GetTicks();
+        event.key.state = pressed ? SDL_PRESSED : SDL_RELEASED;
+        event.key.keysym.scancode = sequence[index];
+        event.key.keysym.sym = SDL_GetKeyFromScancode(sequence[index]);
+        SDL_PushEvent(&event);
+    }
+}
+
+void sfall_kb_run_key_hook(int key, bool pressed)
+{
+    if (!gGameLoaded) return;
+
+    ScriptHookCall hook(HOOK_KEYPRESS, 1, { pressed ? 1 : 0, key, 0 });
+    hook.call();
 }
 
 void sfall_kb_press_key(int key)
