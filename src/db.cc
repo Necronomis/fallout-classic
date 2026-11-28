@@ -4,6 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+#include <cctype>
+#include <string>
+#include <unordered_set>
+
 #include "platform_compat.h"
 #include "sfall_filesystem.h"
 #include "xfile.h"
@@ -654,6 +659,12 @@ int fileNameListInit(const char* pattern, char*** fileNameListPtr)
 
         bool isWildcard = *pattern == '*';
 
+        // CE: The same file in an archive and in a folder mod differs by its
+        // separators, so it got past the check above; the names kept are
+        // compared again here. A global script listed twice ran twice (EcCo's
+        // crafting in mods/ecco_craft and in rpu_y_ecco.dat: two Fix-Boys).
+        std::unordered_set<std::string> seen;
+
         for (int index = 0; index < fileNamesLength; index += 1) {
             char* name = xlist->fileNames[index];
             char dir[COMPAT_MAX_DIR];
@@ -667,6 +678,13 @@ int fileNameListInit(const char* pattern, char*** fileNameListPtr)
                 // understand the problem.
                 char path[COMPAT_MAX_PATH];
                 snprintf(path, sizeof(path), "%s%s", fileName, extension);
+
+                std::string key = path;
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) { return std::tolower(ch); });
+                if (!seen.insert(key).second) {
+                    continue;
+                }
+
                 free(xlist->fileNames[length]);
                 xlist->fileNames[length] = compat_strdup(path);
                 length++;

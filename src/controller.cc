@@ -242,6 +242,16 @@ void controllerInit()
     if (settings.debug.virtual_controller) {
         virtualControllerAttach();
     }
+
+    // A controller already plugged in is announced by an event in the queue,
+    // which a Fallout Classic title or chapter clears before it shows; open
+    // it now instead.
+    for (int index = 0; index < SDL_NumJoysticks(); index++) {
+        if (SDL_IsGameController(index)) {
+            controllerOpen(index);
+            break;
+        }
+    }
 }
 
 void controllerExit()
