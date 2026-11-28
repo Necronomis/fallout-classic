@@ -120,6 +120,24 @@ struct ScreenSettings {
     int auto_resolution_filter = 2;
 };
 
+// Fallout Classic: touch screens.
+struct InputSettings {
+    // "trackpad": a finger moves the cursor and a tap clicks where the
+    // cursor is, everywhere. "direct": the cursor jumps to the finger on the
+    // map and in the screens that ask for it, as fallout2-ce has it.
+#if __ANDROID__
+    std::string touch_mode = "trackpad";
+#else
+    std::string touch_mode = "direct";
+#endif
+    // Trackpad cursor speed in percent; 100 moves the cursor 160 game pixels
+    // for an inch of finger travel, on any screen.
+    int touch_cursor_speed = 120;
+    // Trackpad: how far a finger may wander, in Android's density-independent
+    // pixels (160 an inch), and still hold rather than move.
+    int touch_hold_deadzone = 10;
+};
+
 struct UISettings {
     // Main menu background scaling mode.
     // 0 - native size
@@ -408,6 +426,7 @@ struct MapperSettings {
 struct Settings {
     SystemSettings system;
     ScreenSettings screen;
+    InputSettings input;
     UISettings ui;
     GameplaySettings gameplay;
     PreferencesSettings preferences;

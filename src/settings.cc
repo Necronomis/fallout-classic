@@ -277,6 +277,12 @@ void initSettingsRegistry(bool isMapper)
     SETTING_P(auto_resolution_filter, clamp(0, 2));
 #undef SECT
 
+#define SECT input
+    SETTING(touch_mode);
+    SETTING_P(touch_cursor_speed, clamp(10, 1000));
+    SETTING_P(touch_hold_deadzone, clamp(0, 100));
+#undef SECT
+
 #define SECT ui
     SETTING_P(main_menu_scale_mode, clamp(0, 2));
     SETTING(in_game_menu_help);

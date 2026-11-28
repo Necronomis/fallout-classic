@@ -1,5 +1,7 @@
 #include "mouse.h"
 
+#include <stdlib.h>
+
 #if __APPLE__
 #include <TargetConditionals.h>
 #endif
@@ -16,6 +18,10 @@
 #include "window_manager.h"
 
 namespace fallout {
+
+// Fallout Classic: how soon after a tap a sliding finger drags, in trackpad
+// mode.
+#define TAP_DRAG_INTERVAL 400
 
 static void mousePrepareDefaultCursor();
 static void _mouse_anim();
@@ -421,6 +427,21 @@ static bool handleHudTapThrough(const Gesture& gesture)
 }
 #endif
 
+// Fallout Classic: moves the cursor by a finger's movement and sets the
+// buttons, for touches that never put the cursor under the finger.
+static void touchSimulateAtCursor(int dx, int dy, MouseButtonEvent buttons)
+{
+    if (touch_is_trackpad_mode()) {
+        touch_get_trackpad_delta(dx, dy, &dx, &dy);
+    }
+
+    if (mouseDeviceUsesRelativeMode()) {
+        _mouse_simulate_input(dx, dy, buttons);
+    } else {
+        _mouse_simulate_input(gMouseCursorX + _mouse_hotx + dx, gMouseCursorY + _mouse_hoty + dy, buttons);
+    }
+}
+
 // 0x4CA59C
 void _mouse_info()
 {
@@ -440,6 +461,12 @@ void _mouse_info()
     if (touch_get_gesture(&gesture)) {
         static int prevx;
         static int prevy;
+
+        // Fallout Classic: in trackpad mode a finger that comes down soon
+        // after a tap and slides holds the left button while it moves, as on
+        // a laptop's trackpad (dragging in the inventory).
+        static unsigned int lastTapTimestamp;
+        static bool tapDrag;
 
         // Multi-finger gestures for keyboard-less touch play:
         //   3-finger swipe down → ESC (options menu)
@@ -512,7 +539,14 @@ void _mouse_info()
             }
 #endif
 
-            if (mouseDeviceUsesRelativeMode()) {
+            if (touch_is_trackpad_mode()) {
+                if (gesture.numberOfTouches == 1) {
+                    touchSimulateAtCursor(0, 0, MouseButtonEvent::LeftButtonDown);
+                    lastTapTimestamp = getTicks();
+                } else if (gesture.numberOfTouches == 2) {
+                    touchSimulateAtCursor(0, 0, MouseButtonEvent::RightButtonDown);
+                }
+            } else if (mouseDeviceUsesRelativeMode()) {
                 if (gesture.numberOfTouches == 1) {
                     _mouse_simulate_input(0, 0, MouseButtonEvent::LeftButtonDown);
                 } else if (gesture.numberOfTouches == 2) {
@@ -530,27 +564,73 @@ void _mouse_info()
             break;
         }
         case kLongPress:
-        case kPan:
+        case kPan: {
+            bool trackpad = touch_is_trackpad_mode();
+
             if (gesture.state == kBegan) {
                 prevx = gesture.x;
                 prevy = gesture.y;
             }
-            if (!mouseDeviceUsesRelativeMode()) {
+            if (!trackpad && !mouseDeviceUsesRelativeMode()) {
                 prevx = 0;
                 prevy = 0;
             }
 
+            if (trackpad && gesture.type == kPan && gesture.state == kBegan) {
+                tapDrag = gesture.numberOfTouches == 1 && getTicksSince(lastTapTimestamp) < TAP_DRAG_INTERVAL;
+            }
+
+            // Fallout Classic: a held finger's jitter within the dead zone
+            // leaves the cursor on what it holds; past it, the finger moves
+            // the cursor (through the action menu) as usual.
+            static int holdX;
+            static int holdY;
+            static bool holdEscaped;
+            if (trackpad && gesture.type == kLongPress) {
+                if (gesture.state == kBegan) {
+                    holdX = gesture.x;
+                    holdY = gesture.y;
+                    holdEscaped = false;
+                } else if (!holdEscaped) {
+                    float deadzone = touch_get_hold_deadzone();
+                    if (abs(gesture.x - holdX) > deadzone || abs(gesture.y - holdY) > deadzone) {
+                        holdEscaped = true;
+                    } else {
+                        prevx = gesture.x;
+                        prevy = gesture.y;
+                    }
+                }
+            }
+
+            auto move = [trackpad](int dx, int dy, MouseButtonEvent buttons) {
+                if (trackpad) {
+                    touchSimulateAtCursor(dx, dy, buttons);
+                } else {
+                    _mouse_simulate_input(dx, dy, buttons);
+                }
+            };
+
             if (gesture.type == kLongPress) {
                 if (gesture.numberOfTouches == 1) {
-                    _mouse_simulate_input(gesture.x - prevx, gesture.y - prevy, MouseButtonEvent::LeftButtonDown);
+                    move(gesture.x - prevx, gesture.y - prevy, MouseButtonEvent::LeftButtonDown);
                 } else if (gesture.numberOfTouches == 2) {
-                    _mouse_simulate_input(gesture.x - prevx, gesture.y - prevy, MouseButtonEvent::RightButtonDown);
+                    move(gesture.x - prevx, gesture.y - prevy, MouseButtonEvent::RightButtonDown);
                 }
             } else if (gesture.type == kPan) {
-                if (!touch_get_pan_mode() && gesture.numberOfTouches == 1) {
-                    _mouse_simulate_input(gesture.x - prevx, gesture.y - prevy, MouseButtonEvent::None);
-                } else if (touch_get_pan_mode() || gesture.numberOfTouches == 2) {
-                    int coefficient = touch_get_pan_mode() ? 8 : 2;
+                // Fallout Classic: a screen's pan mode (one finger scrolls
+                // its list) is for direct touch; in trackpad mode one finger
+                // still moves the cursor and two scroll, at the screen's pace.
+                bool panMode = touch_get_pan_mode();
+                if ((trackpad || !panMode) && gesture.numberOfTouches == 1) {
+                    MouseButtonEvent buttons = tapDrag && gesture.state != kEnded
+                        ? MouseButtonEvent::LeftButtonDown
+                        : MouseButtonEvent::None;
+                    move(gesture.x - prevx, gesture.y - prevy, buttons);
+                    if (gesture.state == kEnded) {
+                        tapDrag = false;
+                    }
+                } else if (panMode || gesture.numberOfTouches == 2) {
+                    int coefficient = panMode ? 8 : 2;
                     gMouseWheelX = (prevx - gesture.x) / coefficient;
                     gMouseWheelY = (gesture.y - prevy) / coefficient;
 
@@ -564,6 +644,7 @@ void _mouse_info()
             prevx = gesture.x;
             prevy = gesture.y;
             break;
+        }
         case kUnrecognized:
             break;
         }

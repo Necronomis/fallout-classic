@@ -1586,7 +1586,10 @@ void gameMouseSetMode(GameMouseMode mode)
 #if __APPLE__ && TARGET_OS_IOS
     touch_set_touchscreen_mode(false);
 #else
-    touch_set_touchscreen_mode(mode == GAME_MOUSE_MODE_MOVE);
+    // Fallout Classic: in trackpad mode the map is not one of the screens
+    // touched directly, so the quick toolbar and the interface bar take taps
+    // where they land.
+    touch_set_touchscreen_mode(mode == GAME_MOUSE_MODE_MOVE && !touch_is_trackpad_mode());
 #endif
 }
 
