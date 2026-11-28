@@ -101,6 +101,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent);
 int gameMouseSetCursor(MouseCursorType cursor);
 MouseCursorType gameMouseGetCursor();
 Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, MapElevation elevation);
+Object* gameMouseGetObjectAt(int mouseX, int mouseY, ObjectType objectType, bool includeDude, MapElevation elevation);
 void gmouse_set_mapper_mode(int mode);
 void gameMouseSetMode(GameMouseMode mode);
 GameMouseMode gameMouseGetMode();

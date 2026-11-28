@@ -51,6 +51,9 @@ static std::stack<Gesture> gestureEventsQueue;
 static bool gUseTouchscreenMode = false;
 static bool gUsePanMode = false;
 
+// Fallout Classic: a trackpad finger left the cursor where it is.
+static bool gCursorSettled = false;
+
 static int find_touch(SDL_FingerID fingerId)
 {
     for (int index = 0; index < MAX_TOUCHES; index++) {
@@ -390,6 +393,24 @@ static float touchInchesPerGamePixel()
 float touch_get_hold_deadzone()
 {
     return settings.input.touch_hold_deadzone / TRACKPAD_UNITS_PER_INCH / touchInchesPerGamePixel();
+}
+
+// Fallout Classic: [input] touch_snap_radius in game pixels.
+float touch_get_snap_radius()
+{
+    return settings.input.touch_snap_radius / TRACKPAD_UNITS_PER_INCH / touchInchesPerGamePixel();
+}
+
+void touch_set_cursor_settled()
+{
+    gCursorSettled = true;
+}
+
+bool touch_consume_cursor_settled()
+{
+    bool settled = gCursorSettled;
+    gCursorSettled = false;
+    return settled;
 }
 
 // Fallout Classic: the cursor's movement for a finger's (both in game

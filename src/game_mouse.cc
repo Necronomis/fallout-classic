@@ -9,6 +9,7 @@
 #endif
 
 #include <algorithm>
+#include <vector>
 
 #include "actions.h"
 #include "animation.h"
@@ -19,6 +20,7 @@
 #include "content_config.h"
 #include "critter.h"
 #include "db.h"
+#include "debug.h"
 #include "dinput.h"
 #include "draw.h"
 #include "game.h"
@@ -41,6 +43,7 @@
 #include "svga.h"
 #include "text_font.h"
 #include "tile.h"
+#include "touch.h"
 #include "window_manager.h"
 
 namespace fallout {
@@ -365,6 +368,8 @@ static void gameMouseDrawHexLabel(unsigned char* buffer, int width, int height, 
 static void gameMouseHideLandingMarker();
 
 static void customMouseModeFrmsInit();
+static Object* gameMouseSnapTargetAt(int x, int y);
+static bool gameMouseSnapCursor(int* mouseXPtr, int* mouseYPtr);
 
 static bool gameMouseLongPressUsesLootActionForCritter(Object* object)
 {
@@ -556,6 +561,8 @@ void gameMouseRefresh()
         return;
     }
 
+    bool cursorSettled = touch_consume_cursor_settled();
+
     int mouseX;
     int mouseY;
 
@@ -647,6 +654,10 @@ void gameMouseRefresh()
     }
 
     mouseGetPosition(&mouseX, &mouseY);
+
+    if (cursorSettled) {
+        gameMouseSnapCursor(&mouseX, &mouseY);
+    }
 
     MouseCursorType oldMouseCursor = gGameMouseCursor;
     if (gameMouseHandleScrolling(mouseX, mouseY, MOUSE_CURSOR_NONE) == 0) {
@@ -1802,6 +1813,12 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
     int mouseY;
     mouseGetPosition(&mouseX, &mouseY);
 
+    return gameMouseGetObjectAt(mouseX, mouseY, objectType, includeDude, elevation);
+}
+
+// Fallout Classic: object_under_mouse for any point on the screen.
+Object* gameMouseGetObjectAt(int mouseX, int mouseY, ObjectType objectType, bool includeDude, MapElevation elevation)
+{
     bool intersectsRoof = false;
     if (objectType == -1) {
         if (_square_roof_intersect(mouseX, mouseY, elevation)) {
@@ -1834,6 +1851,118 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
         }
     }
     return found;
+}
+
+// Fallout Classic: what a click at the point would act on in the current
+// cursor mode, as _gmouse_handle_event picks it, for trackpad snapping. The
+// hex cursor walks to any hex, so nothing draws it.
+static Object* gameMouseSnapTargetAt(int x, int y)
+{
+    if (windowGetAtPoint(x, y) != gIsoWindow) {
+        return nullptr;
+    }
+
+    switch (gGameMouseMode) {
+    case GAME_MOUSE_MODE_ARROW:
+    case GAME_MOUSE_MODE_USE_CROSSHAIR:
+    case GAME_MOUSE_MODE_USE_FIRST_AID:
+    case GAME_MOUSE_MODE_USE_DOCTOR:
+    case GAME_MOUSE_MODE_USE_LOCKPICK:
+    case GAME_MOUSE_MODE_USE_STEAL:
+    case GAME_MOUSE_MODE_USE_TRAPS:
+    case GAME_MOUSE_MODE_USE_SCIENCE:
+    case GAME_MOUSE_MODE_USE_REPAIR: {
+        Object* object = gameMouseGetObjectAt(x, y, OBJ_TYPE_INVALID, false, gElevation);
+        if (object == nullptr) {
+            return nullptr;
+        }
+
+        switch (FrmId(object).objectType()) {
+        case OBJ_TYPE_ITEM:
+        case OBJ_TYPE_CRITTER:
+            return object;
+        case OBJ_TYPE_SCENERY:
+            return _obj_action_can_use(object) ? object : nullptr;
+        default:
+            return nullptr;
+        }
+    }
+    case GAME_MOUSE_MODE_CROSSHAIR: {
+        Object* object = gameMouseGetObjectAt(x, y, OBJ_TYPE_CRITTER, false, gElevation);
+        if (object == nullptr) {
+            object = gameMouseGetObjectAt(x, y, OBJ_TYPE_INVALID, false, gElevation);
+            if (!objectIsDoor(object)) {
+                object = nullptr;
+            }
+        }
+        return object;
+    }
+    default:
+        return nullptr;
+    }
+}
+
+// Fallout Classic: [input] touch_snap_radius. When a trackpad finger leaves
+// the cursor near something the cursor mode can act on, the cursor moves
+// onto the nearest point of it (a little inside its edge), so a tap acts on
+// it. Nothing moves when the cursor is already on such a thing.
+static bool gameMouseSnapCursor(int* mouseXPtr, int* mouseYPtr)
+{
+    int radius = static_cast<int>(touch_get_snap_radius());
+    if (radius <= 0) {
+        return false;
+    }
+
+    int mouseX = *mouseXPtr;
+    int mouseY = *mouseYPtr;
+    if (gameMouseSnapTargetAt(mouseX, mouseY) != nullptr) {
+        return false;
+    }
+
+    // Points around the cursor, nearest first, three pixels apart.
+    constexpr int kStep = 3;
+    std::vector<std::pair<int, int>> offsets;
+    for (int dy = -radius; dy <= radius; dy += kStep) {
+        for (int dx = -radius; dx <= radius; dx += kStep) {
+            if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= radius * radius) {
+                offsets.emplace_back(dx, dy);
+            }
+        }
+    }
+    std::stable_sort(offsets.begin(), offsets.end(), [](const std::pair<int, int>& a, const std::pair<int, int>& b) {
+        return a.first * a.first + a.second * a.second < b.first * b.first + b.second * b.second;
+    });
+
+    for (const auto& offset : offsets) {
+        int x = mouseX + offset.first;
+        int y = mouseY + offset.second;
+        Object* target = gameMouseSnapTargetAt(x, y);
+        if (target == nullptr) {
+            continue;
+        }
+
+        // One step further in, if that is still the same thing.
+        int length = std::max(abs(offset.first), abs(offset.second));
+        int insideX = x + offset.first * kStep / length;
+        int insideY = y + offset.second * kStep / length;
+        if (gameMouseSnapTargetAt(insideX, insideY) == target) {
+            x = insideX;
+            y = insideY;
+        }
+
+        mouseHideCursor();
+        mouseDeviceSetLogicalPosition(x, y);
+        _mouse_set_position(x, y);
+        mouseShowCursor();
+
+        debugPrint("Snap: the cursor moved %d, %d onto %s.\n", x - mouseX, y - mouseY, objectGetName(target));
+
+        *mouseXPtr = x;
+        *mouseYPtr = y;
+        return true;
+    }
+
+    return false;
 }
 
 // 0x44CFA0 gmouse_3d_build_pick_frame

@@ -628,6 +628,9 @@ void _mouse_info()
                         : MouseButtonEvent::None;
                     move(gesture.x - prevx, gesture.y - prevy, buttons);
                     if (gesture.state == kEnded) {
+                        if (trackpad && !tapDrag) {
+                            touch_set_cursor_settled();
+                        }
                         tapDrag = false;
                     }
                 } else if (panMode || gesture.numberOfTouches == 2) {

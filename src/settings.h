@@ -136,6 +136,13 @@ struct InputSettings {
     // Trackpad: how far a finger may wander, in Android's density-independent
     // pixels (160 an inch), and still hold rather than move.
     int touch_hold_deadzone = 10;
+    // Trackpad: when the cursor stops this close to something the cursor
+    // mode can act on, in 1/160 inch, it settles onto it; 0 is off.
+#if __ANDROID__
+    int touch_snap_radius = 16;
+#else
+    int touch_snap_radius = 0;
+#endif
     // Vibration strength in percent for clicks, hits, a level-up and the
     // long press, on the phone (and the controller in use); 0 is off.
     int haptics = 60;
