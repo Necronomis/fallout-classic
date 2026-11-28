@@ -1,40 +1,40 @@
 {
- "version": "2026.11.28",
+ "version": "2026.11.28.1",
  "parts": [
   {
-   "name": "fallout-classic-2026.11.28-part01.zip",
-   "size": 953342921,
-   "sha256": "4b1d6f7599c91f412a0a0a2716a85e3143ab2e7444125b04294fa2852864e9c0",
+   "name": "fallout-classic-2026.11.28.1-part01.zip",
+   "size": 953357985,
+   "sha256": "dc7b60ea23e90438f73be11254eb722fd69981b072ece6b63152dd89aa68936a",
    "files": 18291
   },
   {
-   "name": "fallout-classic-2026.11.28-part02.zip",
-   "size": 1893978199,
-   "sha256": "e7d401f1d0f0c62b9d115d09e623461c95ec017bb15f43f45841fff7f6231bcb",
+   "name": "fallout-classic-2026.11.28.1-part02.zip",
+   "size": 1893981965,
+   "sha256": "66b0b3084807a99720218282b657324e2f63dadb95fd6b14ae86d931fd7bad0d",
    "files": 386
   },
   {
-   "name": "fallout-classic-2026.11.28-part03.zip",
-   "size": 940471591,
-   "sha256": "5f9d97521e8e15a09717cec12d922b2f232d5d3600148688cfa517cd16899cfe",
+   "name": "fallout-classic-2026.11.28.1-part03.zip",
+   "size": 940475357,
+   "sha256": "08a63645059bb9f7b7170e1977e84c8cc8df13e39e40d9259ed935be3fe5fd4d",
    "files": 38
   },
   {
-   "name": "fallout-classic-2026.11.28-part04.zip",
-   "size": 1708018204,
-   "sha256": "9ba14af55155fb1c9580816f2722bc5ee4f22d8910d8f309c5d9ce7a3d61622f",
+   "name": "fallout-classic-2026.11.28.1-part04.zip",
+   "size": 1708021970,
+   "sha256": "e3d9f35abe0be9c7f0c580bc66ee38469b73784847448db032ac613ee43661fb",
    "files": 155
   },
   {
-   "name": "fallout-classic-2026.11.28-part05.zip",
+   "name": "fallout-classic-2026.11.28.1-part05.zip",
    "size": 1856786268,
    "sha256": "a6aabb165c3811750d0b7f831a93d8217ab5ac9948920f0ab11faa534127b8d8",
    "files": 23
   },
   {
-   "name": "fallout-classic-2026.11.28-part06.zip",
-   "size": 636518897,
-   "sha256": "bfb52e9066e56265b7b3a7c9013d7671f312a95cbe8cdbe614c8c9acb04b8d3b",
+   "name": "fallout-classic-2026.11.28.1-part06.zip",
+   "size": 636522663,
+   "sha256": "4010fb1ec2c488eccdb89c1866f0ef767850faf1cd57f4d3c7491dfa9c8fef86",
    "files": 928
   }
  ]

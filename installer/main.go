@@ -93,10 +93,16 @@ func main() {
 	fo2Flag := flag.String("fallout2", "", "your Fallout 2 folder (skips the search)")
 	partsFlag := flag.String("parts", "", "a folder that already holds the downloaded parts")
 	flag.BoolVar(&answerY, "yes", false, "take every default answer without asking")
+	androidFlag := flag.Bool("android", runtime.GOOS == "android", "install for the Android app (see android.go)")
+	highlightFlag := flag.String("highlighting", "", "with -android: the engine's gl_highlighting.int")
 	flag.Parse()
 
 	fmt.Printf("Fallout Classic %s setup\n\n", Version)
-	fmt.Println("This puts Fallout Classic on your computer. It needs your own copies of")
+	if runtime.GOOS == "android" {
+		fmt.Println("This puts Fallout Classic on this phone. It needs your own copies of")
+	} else {
+		fmt.Println("This puts Fallout Classic on your computer. It needs your own copies of")
+	}
 	fmt.Println("Fallout and Fallout 2 (Steam, GOG or the original discs) and downloads")
 	fmt.Println("the rest, about 8 GB.")
 	fmt.Println()
@@ -129,6 +135,11 @@ func main() {
 	if err != nil {
 		fail(err.Error())
 	}
+	if *androidFlag {
+		if err := androidBefore(root, payload); err != nil {
+			fail(err.Error())
+		}
+	}
 	manifest, err := fetch.LoadManifest()
 	if err != nil {
 		fail(err.Error())
@@ -139,20 +150,30 @@ func main() {
 	}
 	fmt.Printf("Fallout Classic comes in %d parts, %s in all. Parts already downloaded are used as they are.\n", len(payload.Parts), mb(total))
 
-	paths := make([]string, len(payload.Parts))
-	for i, p := range payload.Parts {
-		path, err := fetch.Part(i+1, len(payload.Parts), p)
-		if err != nil {
-			fail(err.Error())
+	if plan := planSpace(root, fetch, payload); plan.oneAtATime {
+		fmt.Printf("There is not room for all the parts and the game together (%s free), so each part is\n", mb(plan.free))
+		fmt.Printf("unpacked as soon as it is here and then deleted. The install needs about %s free at most.\n", mb(plan.peak))
+		if plan.free >= 0 && plan.free < plan.peak {
+			fail(fmt.Sprintf("there is only %s free in %s and the install needs about %s. Make room and run it again: "+
+				"what is done so far is kept.", mb(plan.free), root, mb(plan.peak)))
 		}
-		paths[i] = path
-	}
+		unpackOneAtATime(fetch, payload, root)
+	} else {
+		paths := make([]string, len(payload.Parts))
+		for i, p := range payload.Parts {
+			path, err := fetch.Part(i+1, len(payload.Parts), p)
+			if err != nil {
+				fail(err.Error())
+			}
+			paths[i] = path
+		}
 
-	fmt.Printf("\nUnpacking into %s ...\n", root)
-	for i, path := range paths {
-		fmt.Printf("  Part %d of %d\n", i+1, len(paths))
-		if _, err := extractZip(path, root); err != nil {
-			fail(fmt.Sprintf("unpacking %s went wrong: %v. Run the installer again to retry.", filepath.Base(path), err))
+		fmt.Printf("\nUnpacking into %s ...\n", root)
+		for i, path := range paths {
+			fmt.Printf("  Part %d of %d\n", i+1, len(paths))
+			if _, err := extractZip(path, root); err != nil {
+				fail(fmt.Sprintf("unpacking %s went wrong: %v. Run the installer again to retry.", filepath.Base(path), err))
+			}
 		}
 	}
 
@@ -162,6 +183,11 @@ func main() {
 		fail(err.Error())
 	}
 	logPath := writeReport(root, fo1, fo2, outcome)
+	if *androidFlag {
+		if err := androidAfter(root, *highlightFlag); err != nil {
+			fail(err.Error())
+		}
+	}
 
 	exe := filepath.Join(root, "Fallout Classic.exe")
 	if canShortcut {
@@ -175,6 +201,7 @@ func main() {
 		}
 	}
 
+	finishUnpacked(downloads)
 	offerCleanup(downloads, payload)
 	summary(root, outcome, logPath)
 	pause()
@@ -363,6 +390,10 @@ func summary(root string, o *Outcome, logPath string) {
 	}
 	if logPath != "" && (len(o.Mismatched) > 0 || len(o.Missing) > 0) {
 		fmt.Println("\nThe full list is in " + logPath)
+	}
+	if runtime.GOOS == "android" {
+		fmt.Println("\nTo play, start Fallout Classic from its icon.")
+		return
 	}
 	fmt.Println("\nTo play, start \"Fallout Classic.exe\" in that folder.")
 	if runtime.GOOS != "windows" {
