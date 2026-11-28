@@ -11,6 +11,7 @@
 #include "debug.h"
 #include "dinput.h"
 #include "draw.h"
+#include "haptics.h"
 #include "input.h"
 #include "memory.h"
 #include "mouse.h"
@@ -2594,6 +2595,11 @@ void _button_draw(Button* button, Window* window, unsigned char* data, bool draw
 
     if (sound) {
         if (previousImage != data) {
+            // Fallout Classic: a button pressed is a click that does something.
+            if (data == button->pressedImage) {
+                hapticsPulse(HAPTIC_PULSE_CLICK);
+            }
+
             if (data == button->pressedImage && button->pressSoundFunc != nullptr) {
                 button->pressSoundFunc(button->id, button->leftMouseDownEventCode);
             } else if (data == button->normalImage && button->releaseSoundFunc != nullptr) {

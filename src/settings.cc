@@ -281,6 +281,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(touch_mode);
     SETTING_P(touch_cursor_speed, clamp(10, 1000));
     SETTING_P(touch_hold_deadzone, clamp(0, 100));
+    SETTING_P(haptics, clamp(0, 100));
 #undef SECT
 
 #define SECT ui

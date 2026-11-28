@@ -23,6 +23,7 @@
 #include "draw.h"
 #include "game.h"
 #include "game_sound.h"
+#include "haptics.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -1063,6 +1064,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
     if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
         if (gGameMouseMode == GAME_MOUSE_MODE_MOVE) {
             gameMouseHideLandingMarker();
+            hapticsPulse(HAPTIC_PULSE_CLICK);
 
             int actionPoints;
             if (isInCombat()) {
@@ -1090,6 +1092,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
         if (gGameMouseMode == GAME_MOUSE_MODE_ARROW) {
             Object* targetObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
             if (targetObj != nullptr) {
+                hapticsPulse(HAPTIC_PULSE_CLICK);
                 ObjectType objectType = FrmId(targetObj).objectType();
                 switch (objectType) {
                 case OBJ_TYPE_WALL:
@@ -1158,6 +1161,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
             targetObj = scriptHooks_TargetObject(true, targetObjIsValid, targetObj);
 
             if (targetObj != nullptr) {
+                hapticsPulse(HAPTIC_PULSE_CLICK);
                 _combat_attack_this(targetObj);
                 _gmouse_3d_hover_test = true;
                 gGameMouseLastY = mouseY;
@@ -1170,6 +1174,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
         if (gGameMouseMode == GAME_MOUSE_MODE_USE_CROSSHAIR) {
             Object* object = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
             if (object != nullptr) {
+                hapticsPulse(HAPTIC_PULSE_CLICK);
                 Object* weapon;
                 if (interfaceGetActiveItem(&weapon) != -1) {
                     if (isInCombat()) {
@@ -1207,6 +1212,9 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
             || gGameMouseMode == GAME_MOUSE_MODE_USE_SCIENCE
             || gGameMouseMode == GAME_MOUSE_MODE_USE_REPAIR) {
             Object* object = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
+            if (object != nullptr) {
+                hapticsPulse(HAPTIC_PULSE_CLICK);
+            }
             if (object == nullptr || actionUseSkill(gDude, object, gGameMouseModeSkills[gGameMouseMode - FIRST_GAME_MOUSE_MODE_SKILL]) != -1) {
                 gameMouseSetCursor(MOUSE_CURSOR_NONE);
                 gameMouseSetMode(GAME_MOUSE_MODE_MOVE);
@@ -1280,6 +1288,7 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
             }
 
             if (gameMouseRenderActionMenuItems(mouseX, mouseY, actionMenuItems, actionMenuItemsCount, _scr_size.right - _scr_size.left + 1, _scr_size.bottom - _scr_size.top - 99) == 0) {
+                hapticsPulse(HAPTIC_PULSE_LONG_PRESS);
                 Rect cursorRect;
                 // NOTE: Uninline.
                 if (gameMouse3dSetFlatFrmId(InterfaceFrameId::ActionMenu, &cursorRect) == 0 && _gmouse_3d_move_to(mouseX, mouseY, gElevation, &cursorRect) == 0) {

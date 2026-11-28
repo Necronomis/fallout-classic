@@ -24,6 +24,7 @@
 #include "game.h"
 #include "game_mouse.h"
 #include "game_sound.h"
+#include "haptics.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -5083,6 +5084,14 @@ void attackComputeDeathFlags(Attack* attack)
 // 0x424C04
 void _apply_damage(Attack* attack, bool animated)
 {
+    // Fallout Classic: the player feels a hit he takes, and a lighter one
+    // for a hit he lands.
+    if (attack->defender == gDude && attack->defenderDamage > 0) {
+        hapticsPulse(HAPTIC_PULSE_HIT_TAKEN);
+    } else if (attack->attacker == gDude && attack->defenderDamage > 0 && (attack->attackerFlags & DAM_HIT) != 0) {
+        hapticsPulse(HAPTIC_PULSE_HIT_LANDED);
+    }
+
     Object* attacker = attack->attacker;
     bool attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
     bool hitUnintendedTarget = attack->defender != attack->intendedTarget;

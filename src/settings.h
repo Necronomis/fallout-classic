@@ -136,6 +136,9 @@ struct InputSettings {
     // Trackpad: how far a finger may wander, in Android's density-independent
     // pixels (160 an inch), and still hold rather than move.
     int touch_hold_deadzone = 10;
+    // Vibration strength in percent for clicks, hits, a level-up and the
+    // long press, on the phone (and the controller in use); 0 is off.
+    int haptics = 60;
 };
 
 struct UISettings {

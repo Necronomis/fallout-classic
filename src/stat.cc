@@ -17,6 +17,7 @@
 #include "display_monitor.h"
 #include "game.h"
 #include "game_sound.h"
+#include "haptics.h"
 #include "interface.h"
 #include "item.h"
 #include "memory.h"
@@ -1147,6 +1148,7 @@ int pcAddExperienceWithOptions(int xp, bool doParty, int* xpGained)
             dudeEnableState(DUDE_STATE_LEVEL_UP_AVAILABLE);
 
             soundPlayFile("levelup");
+            hapticsPulse(HAPTIC_PULSE_LEVEL_UP);
 
             // NOTE: Uninline.
             int endurance = critterGetBaseStatWithTraitModifier(gDude, STAT_ENDURANCE);
