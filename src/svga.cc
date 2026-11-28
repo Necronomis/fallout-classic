@@ -4,11 +4,18 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include <SDL.h>
+
+#if __ANDROID__
+#include <jni.h>
+#endif
 
 #include "color.h"
 #include "collection.h"
 #include "config.h"
+#include "debug.h"
 #include "dinput.h"
 #include "draw.h"
 #include "game.h"
@@ -28,6 +35,10 @@ namespace fallout {
 
 static bool createRenderer(int width, int height);
 static void destroyRenderer();
+static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePtr);
+
+// Whether the picture is drawn at a whole-number scale only (auto_resolution).
+static bool gScreenIntegerScale = false;
 
 // screen rect
 Rect _scr_size;
@@ -115,8 +126,10 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
     height = settings.screen.resolution_y;
     int scale = settings.screen.scale;
 
-    // Only allow scaling if resulting game resolution is >= 640x480
-    if ((width / scale) < 640 || (height / scale) < 480) {
+    if (settings.screen.auto_resolution && screenPickAutoResolution(&width, &height, &scale)) {
+        // Already in game pixels.
+    } else if ((width / scale) < 640 || (height / scale) < 480) {
+        // Only allow scaling if resulting game resolution is >= 640x480
         scale = 1;
     } else {
         width /= scale;
@@ -391,6 +404,10 @@ static bool createRenderer(int width, int height)
         return false;
     }
 
+    if (gScreenIntegerScale && SDL_RenderSetIntegerScale(gSdlRenderer, SDL_TRUE) != 0) {
+        return false;
+    }
+
     gSdlTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, width, height);
     if (gSdlTexture == nullptr) {
         return false;
@@ -425,6 +442,102 @@ static void destroyRenderer()
         SDL_DestroyRenderer(gSdlRenderer);
         gSdlRenderer = nullptr;
     }
+}
+
+#if __ANDROID__
+// The display cutout's insets in pixels (left, top, right, bottom), from
+// MainActivity.getSafeInsets; all zero when there is none.
+static void androidGetSafeInsets(int insets[4])
+{
+    std::fill(insets, insets + 4, 0);
+
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (env == nullptr || activity == nullptr) {
+        return;
+    }
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID method = env->GetMethodID(activityClass, "getSafeInsets", "()[I");
+    if (method != nullptr) {
+        jintArray array = static_cast<jintArray>(env->CallObjectMethod(activity, method));
+        if (array != nullptr && env->GetArrayLength(array) == 4) {
+            jint values[4];
+            env->GetIntArrayRegion(array, 0, 4, values);
+            std::copy(values, values + 4, insets);
+        }
+        env->DeleteLocalRef(array);
+    }
+
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+
+    env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+#endif
+
+// Fallout Classic: [screen] auto_resolution. The game's 640x480 screens need
+// 480 lines, so the scale is the largest whole number that keeps at least
+// 480 (and 640 columns), and the width is what the display's shape gives at
+// that scale: a wide phone shows more map. Every game pixel is then the same
+// whole number of screen pixels, which keeps the picture sharp; the few
+// screen pixels left over by the division stay black at the edges. A display
+// under 640x480 still gets 480 lines (or 640 columns), drawn smaller and so
+// not sharp.
+static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePtr)
+{
+    SDL_DisplayMode mode;
+    if (SDL_GetDesktopDisplayMode(0, &mode) != 0 || mode.w <= 0 || mode.h <= 0) {
+        return false;
+    }
+
+    int screenWidth = mode.w;
+    int screenHeight = mode.h;
+
+#if __ANDROID__
+    // The picture is centred, so keeping it clear of a cutout on one edge
+    // takes the same margin on the opposite edge.
+    int insets[4];
+    androidGetSafeInsets(insets);
+    screenWidth -= 2 * std::max(insets[0], insets[2]);
+    screenHeight -= 2 * std::max(insets[1], insets[3]);
+#endif
+
+    if (screenWidth <= 0 || screenHeight <= 0) {
+        return false;
+    }
+
+    int scale = std::max(screenHeight / 480, 1);
+    while (scale > 1 && screenWidth / scale < 640) {
+        scale--;
+    }
+
+    int width = screenWidth / scale;
+    int height = screenHeight / scale;
+
+    if (width >= 640 && height >= 480) {
+        gScreenIntegerScale = true;
+    } else {
+        if (screenWidth * 480 >= screenHeight * 640) {
+            width = 480 * screenWidth / screenHeight;
+            height = 480;
+        } else {
+            width = 640;
+            height = 640 * screenHeight / screenWidth;
+        }
+        scale = 1;
+        gScreenIntegerScale = false;
+    }
+
+    debugPrint("Auto resolution: %dx%d at scale %d for a %dx%d display.\n", width, height, scale, mode.w, mode.h);
+
+    *widthPtr = width;
+    *heightPtr = height;
+    *scalePtr = scale;
+
+    return true;
 }
 
 void handleWindowSizeChanged()

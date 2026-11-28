@@ -103,6 +103,9 @@ struct ScreenSettings {
     WindowMode windowed = WindowMode::Fullscreen;
     bool mouse_lock = false;
     int scale = 1;
+    // Fallout Classic: take the resolution and scale from the display instead
+    // of resolution_x, resolution_y and scale (svga.cc).
+    bool auto_resolution = false;
 };
 
 struct UISettings {
