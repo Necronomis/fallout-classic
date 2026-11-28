@@ -54,6 +54,17 @@ Enter, or the number keys 1 to 6. Choosing Exit on a chapter's own main menu bri
 the title screen. The `README.txt` in the install folder describes what every chapter shares,
 where saves live and where each game's options are.
 
+### Controller
+
+Plug in or pair a game controller and it works in every chapter; with none connected nothing
+changes. Left stick moves the cursor, right stick pans the map, R1 or A clicks (hold to drag),
+L1 or B right-clicks, Start is the menu, Select the Pip-Boy, X reloads, Y swaps hands and R3
+centres the view on you. Hold a D-pad direction for a radial menu and pick with the right stick:
+left for skills, right for inventory, character, Pip-Boy, map, crafting and Skilldex, up for
+combat actions, down for quicksave, quickload and the highlight. Tap the direction to repeat the
+last pick. The bindings are in `controller.ini` in each chapter's folder after the first time a
+controller connects.
+
 ## Credits
 
 Fallout and Fallout 2 by Interplay Productions and Black Isle Studios.
