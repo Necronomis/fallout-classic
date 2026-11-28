@@ -301,6 +301,8 @@ static bool gThumbBarFingerDown = false;
 static SDL_FingerID gThumbBarFingerId;
 static int gThumbBarPressedButton = -1;
 static bool gThumbBarFingerInside = false;
+static int gThumbBarFingerX;
+static int gThumbBarFingerY;
 
 // The trackpad hint: when the map last appeared after the main menu.
 static bool gTrackpadHintWasInGame = false;
@@ -822,7 +824,9 @@ void thumbBarRender(SDL_Renderer* renderer)
 // A finger's place in screen pixels. SDL hands touch events over relative to
 // the logical picture, clamped to it (its renderer's event watch), so the
 // place in the window is taken from SDL's own record of the finger while it
-// has one; a finger already lifted is placed from the event, in the picture.
+// has one. SDL forgets a finger as it is lifted, so the bar's own finger
+// keeps the place it last had, and any other is placed from the event, in
+// the picture.
 static void thumbBarGetFingerPosition(const SDL_TouchFingerEvent& finger, int* xPtr, int* yPtr)
 {
     int outputWidth;
@@ -843,6 +847,12 @@ static void thumbBarGetFingerPosition(const SDL_TouchFingerEvent& finger, int* x
             *yPtr = static_cast<int>(state->y * outputHeight);
             return;
         }
+    }
+
+    if (gThumbBarFingerDown && finger.fingerId == gThumbBarFingerId) {
+        *xPtr = gThumbBarFingerX;
+        *yPtr = gThumbBarFingerY;
+        return;
     }
 
     *xPtr = picture.x + static_cast<int>(finger.x * picture.w);
@@ -875,6 +885,8 @@ bool thumbBarHandleFingerEvent(const SDL_Event* event)
         gThumbBarFingerId = finger.fingerId;
         gThumbBarPressedButton = index;
         gThumbBarFingerInside = true;
+        gThumbBarFingerX = x;
+        gThumbBarFingerY = y;
         return true;
     }
     case SDL_FINGERMOTION:
@@ -882,6 +894,8 @@ bool thumbBarHandleFingerEvent(const SDL_Event* event)
             return false;
         }
         gThumbBarFingerInside = thumbBarButtonAt(x, y) == gThumbBarPressedButton;
+        gThumbBarFingerX = x;
+        gThumbBarFingerY = y;
         return true;
     case SDL_FINGERUP:
         if (!gThumbBarFingerDown || finger.fingerId != gThumbBarFingerId) {
