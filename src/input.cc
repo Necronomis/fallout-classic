@@ -1067,6 +1067,13 @@ void _GNW95_process_message()
         case SDL_KEYDOWN:
         case SDL_KEYUP: {
             keyboardData.key = e.key.keysym.scancode;
+#if __ANDROID__
+            // Fallout Classic: the phone's Back button is Escape (SDL keeps
+            // it from closing the app: SDL_HINT_ANDROID_TRAP_BACK_BUTTON).
+            if (keyboardData.key == SDL_SCANCODE_AC_BACK) {
+                keyboardData.key = SDL_SCANCODE_ESCAPE;
+            }
+#endif
             keyboardData.down = (e.key.state & SDL_PRESSED) != 0;
             bool syntheticSfallKey = sfall_kb_consume_synthetic_key_event(keyboardData.key, keyboardData.down);
             if (!keyboardIsDisabled()) {
