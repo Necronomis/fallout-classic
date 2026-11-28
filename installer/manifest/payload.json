@@ -1,0 +1,41 @@
+{
+ "version": "2026.11.27",
+ "parts": [
+  {
+   "name": "fallout-classic-2026.11.27-part01.zip",
+   "size": 953077193,
+   "sha256": "4e0c3ab96b204d2ab41b4338f11e0f015f6ecfe24887a7c3caf4169bff5fe487",
+   "files": 18291
+  },
+  {
+   "name": "fallout-classic-2026.11.27-part02.zip",
+   "size": 1893911732,
+   "sha256": "4c2adbb583a8d8a8da6a2b79fa7fc1d6f45f0c09871e2833b2573da71de28fb5",
+   "files": 386
+  },
+  {
+   "name": "fallout-classic-2026.11.27-part03.zip",
+   "size": 940405124,
+   "sha256": "e017dceaaa3138b826ae05889e0aa4ff2d083dea305f63db9767a0549555f83e",
+   "files": 38
+  },
+  {
+   "name": "fallout-classic-2026.11.27-part04.zip",
+   "size": 1707951737,
+   "sha256": "d3872f639d728af6231b9d907e06a4f9b5cd08fb7c0e7485a8a4d4babda241ef",
+   "files": 155
+  },
+  {
+   "name": "fallout-classic-2026.11.27-part05.zip",
+   "size": 1856786268,
+   "sha256": "a6aabb165c3811750d0b7f831a93d8217ab5ac9948920f0ab11faa534127b8d8",
+   "files": 23
+  },
+  {
+   "name": "fallout-classic-2026.11.27-part06.zip",
+   "size": 636452430,
+   "sha256": "6bc19839edf14949cf264289884362a1794ae5aa9b49fa0882917d82ae36691f",
+   "files": 928
+  }
+ ]
+}

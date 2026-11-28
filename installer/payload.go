@@ -56,49 +56,25 @@ func (f *Fetcher) local(name string) []string {
 	return out
 }
 
-// LoadPayload reads payload.json for this version, from disk or the release.
+// LoadPayload returns the release's part list, built into this installer
+// (see manifest/). A part found on disk or downloaded is trusted only if it
+// matches these hashes, so nothing lying beside the installer can change
+// what gets installed.
 func (f *Fetcher) LoadPayload() (*Payload, error) {
-	for _, p := range f.local("payload.json") {
-		var pl Payload
-		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &pl) == nil && pl.Version == Version && len(pl.Parts) > 0 {
-			return &pl, nil
-		}
-	}
-	b, err := f.small("payload.json")
-	if err != nil {
-		return nil, err
-	}
 	var pl Payload
-	if err := json.Unmarshal(b, &pl); err != nil || len(pl.Parts) == 0 {
-		return nil, fmt.Errorf("the release's payload.json is not readable")
+	if err := json.Unmarshal(embeddedPayload, &pl); err != nil || len(pl.Parts) == 0 {
+		return nil, fmt.Errorf("this installer was built without its part list")
 	}
 	if pl.Version != Version {
-		return nil, fmt.Errorf("the release's payload.json is for version %s, this installer is for %s", pl.Version, Version)
+		return nil, fmt.Errorf("this installer's part list is for version %s, not %s", pl.Version, Version)
 	}
 	return &pl, nil
 }
 
-// LoadManifest reads from_your_games.json, from disk or the release.
+// LoadManifest returns the list of files taken from the player's games, built
+// into this installer like the part list.
 func (f *Fetcher) LoadManifest() (*Manifest, error) {
-	for _, p := range f.local(manifestName) {
-		if m, err := readManifest(p); err == nil {
-			return m, nil
-		}
-	}
-	if _, err := f.small(manifestName); err != nil {
-		return nil, err
-	}
-	return readManifest(filepath.Join(f.Downloads, manifestName))
-}
-
-// small downloads one small release file into Downloads, replacing any copy there.
-func (f *Fetcher) small(name string) ([]byte, error) {
-	dst := filepath.Join(f.Downloads, name)
-	os.Remove(dst)
-	if err := f.download(releaseURL(name), dst, -1, false); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(dst)
+	return parseManifest(embeddedManifest, manifestName)
 }
 
 // Part returns the path of a checked copy of part p, downloading it (or the

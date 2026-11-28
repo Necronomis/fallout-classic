@@ -37,9 +37,13 @@ func readManifest(path string) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseManifest(b, path)
+}
+
+func parseManifest(b []byte, name string) (*Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(b, &m); err != nil || len(m.Entries) == 0 {
-		return nil, fmt.Errorf("%s is not readable", path)
+		return nil, fmt.Errorf("%s is not readable", name)
 	}
 	return &m, nil
 }
