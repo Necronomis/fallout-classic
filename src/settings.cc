@@ -273,6 +273,8 @@ void initSettingsRegistry(bool isMapper)
     SETTING(mouse_lock);
     SETTING_P(scale, clamp(1, 4));
     SETTING(auto_resolution);
+    SETTING_P(auto_resolution_zoom, clamp(100, 400));
+    SETTING_P(auto_resolution_filter, clamp(0, 2));
 #undef SECT
 
 #define SECT ui

@@ -40,6 +40,15 @@ static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePt
 // Whether the picture is drawn at a whole-number scale only (auto_resolution).
 static bool gScreenIntegerScale = false;
 
+// The filter for a picture auto_resolution zooms to a scale that is not a
+// whole number (auto_resolution_filter), or -1; and for the sharp filter the
+// whole number below that scale.
+static int gScreenZoomFilter = -1;
+static int gScreenZoomPrescale = 1;
+
+// The sharp filter's picture at gScreenZoomPrescale times the game's size.
+static SDL_Texture* gSdlPrescaleTexture = nullptr;
+
 // screen rect
 Rect _scr_size;
 
@@ -418,6 +427,22 @@ static bool createRenderer(int width, int height)
         return false;
     }
 
+    // The sharp filter draws the picture with nearest at the whole number
+    // below its scale, then with linear the rest of the way, so every game
+    // pixel is the same size and only its edges blend. Without render
+    // targets it falls back to linear.
+    if (gScreenZoomFilter == 2 && gScreenZoomPrescale > 1) {
+        gSdlPrescaleTexture = SDL_CreateTexture(gSdlRenderer, format, SDL_TEXTUREACCESS_TARGET, width * gScreenZoomPrescale, height * gScreenZoomPrescale);
+        if (gSdlPrescaleTexture != nullptr) {
+            SDL_SetTextureScaleMode(gSdlTexture, SDL_ScaleModeNearest);
+            SDL_SetTextureScaleMode(gSdlPrescaleTexture, SDL_ScaleModeLinear);
+        } else {
+            SDL_SetTextureScaleMode(gSdlTexture, SDL_ScaleModeLinear);
+        }
+    } else if (gScreenZoomFilter != -1) {
+        SDL_SetTextureScaleMode(gSdlTexture, gScreenZoomFilter == 0 ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    }
+
     gSdlTextureSurface = SDL_CreateRGBSurfaceWithFormat(0, width, height, SDL_BITSPERPIXEL(format), format);
     if (gSdlTextureSurface == nullptr) {
         return false;
@@ -431,6 +456,11 @@ static void destroyRenderer()
     if (gSdlTextureSurface != nullptr) {
         SDL_FreeSurface(gSdlTextureSurface);
         gSdlTextureSurface = nullptr;
+    }
+
+    if (gSdlPrescaleTexture != nullptr) {
+        SDL_DestroyTexture(gSdlPrescaleTexture);
+        gSdlPrescaleTexture = nullptr;
     }
 
     if (gSdlTexture != nullptr) {
@@ -486,6 +516,11 @@ static void androidGetSafeInsets(int insets[4])
 // screen pixels left over by the division stay black at the edges. A display
 // under 640x480 still gets 480 lines (or 640 columns), drawn smaller and so
 // not sharp.
+//
+// auto_resolution_zoom draws the game that much larger than the whole-number
+// scale (fewer game lines), down to 480 lines and 640 columns at most; the
+// scale is then not a whole number and auto_resolution_filter says how the
+// picture is filtered.
 static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePtr)
 {
     SDL_DisplayMode mode;
@@ -514,12 +549,12 @@ static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePt
         scale--;
     }
 
-    int width = screenWidth / scale;
-    int height = screenHeight / scale;
+    int zoom = settings.screen.auto_resolution_zoom;
+    int width = screenWidth * 100 / (scale * zoom);
+    int height = screenHeight * 100 / (scale * zoom);
+    bool whole = zoom == 100;
 
-    if (width >= 640 && height >= 480) {
-        gScreenIntegerScale = true;
-    } else {
+    if (width < 640 || height < 480) {
         if (screenWidth * 480 >= screenHeight * 640) {
             width = 480 * screenWidth / screenHeight;
             height = 480;
@@ -527,11 +562,18 @@ static bool screenPickAutoResolution(int* widthPtr, int* heightPtr, int* scalePt
             width = 640;
             height = 640 * screenHeight / screenWidth;
         }
-        scale = 1;
-        gScreenIntegerScale = false;
+        whole = false;
     }
 
-    debugPrint("Auto resolution: %dx%d at scale %d for a %dx%d display.\n", width, height, scale, mode.w, mode.h);
+    gScreenIntegerScale = whole;
+    gScreenZoomFilter = -1;
+    gScreenZoomPrescale = 1;
+    if (!whole && screenWidth >= width && screenHeight >= height) {
+        gScreenZoomFilter = settings.screen.auto_resolution_filter;
+        gScreenZoomPrescale = std::min(screenWidth / width, screenHeight / height);
+    }
+
+    debugPrint("Auto resolution: %dx%d at scale %d, zoom %d%%, filter %d for a %dx%d display.\n", width, height, scale, zoom, gScreenZoomFilter, mode.w, mode.h);
 
     *widthPtr = width;
     *heightPtr = height;
@@ -610,8 +652,16 @@ void renderFpsCounter()
 void renderPresent()
 {
     SDL_UpdateTexture(gSdlTexture, nullptr, gSdlTextureSurface->pixels, gSdlTextureSurface->pitch);
-    SDL_RenderClear(gSdlRenderer);
-    SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
+    if (gSdlPrescaleTexture != nullptr) {
+        SDL_SetRenderTarget(gSdlRenderer, gSdlPrescaleTexture);
+        SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
+        SDL_SetRenderTarget(gSdlRenderer, nullptr);
+        SDL_RenderClear(gSdlRenderer);
+        SDL_RenderCopy(gSdlRenderer, gSdlPrescaleTexture, nullptr, nullptr);
+    } else {
+        SDL_RenderClear(gSdlRenderer);
+        SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
+    }
     // render movie SDL texture if present
     movieRenderDirectOverlay();
     SDL_RenderPresent(gSdlRenderer);

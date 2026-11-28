@@ -106,6 +106,18 @@ struct ScreenSettings {
     // Fallout Classic: take the resolution and scale from the display instead
     // of resolution_x, resolution_y and scale (svga.cc).
     bool auto_resolution = false;
+    // Fallout Classic: with auto_resolution, how much larger than the
+    // whole-number scale the game is drawn, in percent (svga.cc).
+#if __ANDROID__
+    int auto_resolution_zoom = 112;
+#else
+    int auto_resolution_zoom = 100;
+#endif
+    // Fallout Classic: with auto_resolution, how the picture is filtered when
+    // the zoom leaves a scale that is not a whole number: 0 - nearest,
+    // 1 - linear, 2 - sharp (nearest to the whole number below, linear for
+    // the rest).
+    int auto_resolution_filter = 2;
 };
 
 struct UISettings {
