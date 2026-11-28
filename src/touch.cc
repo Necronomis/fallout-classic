@@ -102,27 +102,15 @@ static TouchLocation touch_get_current_location_centroid(int* indexes, int lengt
     return centroid;
 }
 
-// Fallout Classic: a finger's place in game pixels. The picture does not
-// always fill the window (a display cutout's margin, the bars a scale that
-// is not the window's shape leaves), so the window's point is mapped through
-// the renderer's own scaling, not the window's size.
+// Fallout Classic: a finger's place in game pixels. SDL already gives touch
+// events relative to the renderer's logical picture (its event watch), so the
+// picture's own margins (a display cutout's, the bars a scale that is not the
+// window's shape leaves) are taken out before the event arrives here.
 static TouchLocation touch_get_location(SDL_TouchFingerEvent* event)
 {
     TouchLocation location;
     location.x = static_cast<int>(event->x * screenGetWidth());
     location.y = static_cast<int>(event->y * screenGetHeight());
-
-    int windowWidth;
-    int windowHeight;
-    if (gSdlWindow != nullptr && gSdlRenderer != nullptr) {
-        SDL_GetWindowSize(gSdlWindow, &windowWidth, &windowHeight);
-        float x;
-        float y;
-        SDL_RenderWindowToLogical(gSdlRenderer, static_cast<int>(event->x * windowWidth), static_cast<int>(event->y * windowHeight), &x, &y);
-        location.x = static_cast<int>(x);
-        location.y = static_cast<int>(y);
-    }
-
     return location;
 }
 
