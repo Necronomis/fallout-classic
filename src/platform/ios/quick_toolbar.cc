@@ -6,6 +6,7 @@
 
 #include "../../art.h"
 #include "../../color.h"
+#include "../../controller.h"
 #include "../../draw.h"
 #include "../../game.h"
 #include "../../interface.h"
@@ -117,6 +118,11 @@ namespace {
     // themselves use a non-black dim gray so they still render as raised tiles.
     void createWindow()
     {
+#if __ANDROID__
+        if (controllerIsConnected()) {
+            return;
+        }
+#endif
         gToolbarX = (screenGetWidth() - kToolbarWidth) / 2;
         gToolbarY = screenGetHeight() - INTERFACE_BAR_HEIGHT - kToolbarHeight - kToolbarBottomMargin;
 
@@ -178,9 +184,6 @@ void quickToolbarSetEnabled(bool enabled)
 
 void quickToolbarHide()
 {
-    if (gToolbarWindow == -1 || !gShown) {
-        return;
-    }
     destroyWindow();
     gShown = false;
 }

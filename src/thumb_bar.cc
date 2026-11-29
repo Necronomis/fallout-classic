@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "color.h"
+#include "controller.h"
 #include "debug.h"
 #include "game.h"
 #include "haptics.h"
@@ -314,6 +315,11 @@ static Uint32 gTrackpadHintPaletteVersion;
 
 static bool thumbBarIsEnabled()
 {
+#if __ANDROID__
+    if (controllerIsConnected()) {
+        return false;
+    }
+#endif
     return compat_stricmp(settings.ui.thumb_bar.c_str(), "left") == 0
         || compat_stricmp(settings.ui.thumb_bar.c_str(), "right") == 0;
 }
@@ -439,7 +445,7 @@ static void thumbBarUpdateLayout(SDL_Renderer* renderer)
 static int thumbBarButtonAt(int x, int y)
 {
     const ThumbBarLayout& layout = gThumbBarLayout;
-    if (!layout.shown
+    if (!layout.shown || !thumbBarIsEnabled()
         || x < layout.rect.x || x >= layout.rect.x + layout.rect.w
         || y < layout.rect.y || y >= layout.rect.y + layout.rect.h) {
         return -1;
@@ -744,14 +750,20 @@ static void trackpadHintRender(SDL_Renderer* renderer)
     SDL_RenderCopy(renderer, gTrackpadHintTexture, nullptr, &hintRect);
 }
 
+void thumbBarRendererReset()
+{
+    // SDL destroys these textures with their renderer.
+    gThumbBarRenderer = nullptr;
+    gThumbBarTexture = nullptr;
+    gTrackpadHintTexture = nullptr;
+    gThumbBarDrawnState = UINT_MAX;
+    gThumbBarLayout.shown = false;
+}
+
 void thumbBarRender(SDL_Renderer* renderer)
 {
     if (renderer != gThumbBarRenderer) {
-        // The textures went with the renderer they were made for.
         gThumbBarRenderer = renderer;
-        gThumbBarTexture = nullptr;
-        gTrackpadHintTexture = nullptr;
-        gThumbBarDrawnState = UINT_MAX;
 
         // Asking for the density is a call into Java on Android.
         float dpi;

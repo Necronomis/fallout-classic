@@ -306,9 +306,7 @@ void touch_process_gesture()
             }
 
             if (gUseTouchscreenMode && !touch_is_trackpad_mode()) {
-                mouseHideCursor();
                 _mouse_set_position(currentCentroid.x, currentCentroid.y);
-                mouseShowCursor();
             }
         }
     }
@@ -324,6 +322,16 @@ bool touch_get_gesture(Gesture* gesture)
     gestureEventsQueue.pop();
 
     return true;
+}
+
+void touch_reset()
+{
+    std::fill(std::begin(touches), std::end(touches), Touch {});
+    currentGesture = {};
+    gestureEventsQueue = {};
+    gUseTouchscreenMode = false;
+    gUsePanMode = false;
+    gCursorSettled = false;
 }
 
 void touch_set_touchscreen_mode(const bool value)

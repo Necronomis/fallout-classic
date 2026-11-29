@@ -135,11 +135,6 @@ func main() {
 	if err != nil {
 		fail(err.Error())
 	}
-	if *androidFlag {
-		if err := androidBefore(root, payload); err != nil {
-			fail(err.Error())
-		}
-	}
 	manifest, err := fetch.LoadManifest()
 	if err != nil {
 		fail(err.Error())
@@ -150,6 +145,13 @@ func main() {
 	}
 	fmt.Printf("Fallout Classic comes in %d parts, %s in all. Parts already downloaded are used as they are.\n", len(payload.Parts), mb(total))
 
+	prepareAndroidUpgrade := func() {
+		if *androidFlag {
+			if err := androidBefore(root, payload); err != nil {
+				fail(err.Error())
+			}
+		}
+	}
 	if plan := planSpace(root, fetch, payload); plan.oneAtATime {
 		fmt.Printf("There is not room for all the parts and the game together (%s free), so each part is\n", mb(plan.free))
 		fmt.Printf("unpacked as soon as it is here and then deleted. The install needs about %s free at most.\n", mb(plan.peak))
@@ -157,6 +159,7 @@ func main() {
 			fail(fmt.Sprintf("there is only %s free in %s and the install needs about %s. Make room and run it again: "+
 				"what is done so far is kept.", mb(plan.free), root, mb(plan.peak)))
 		}
+		prepareAndroidUpgrade()
 		unpackOneAtATime(fetch, payload, root)
 	} else {
 		paths := make([]string, len(payload.Parts))
@@ -168,6 +171,7 @@ func main() {
 			paths[i] = path
 		}
 
+		prepareAndroidUpgrade()
 		fmt.Printf("\nUnpacking into %s ...\n", root)
 		for i, path := range paths {
 			fmt.Printf("  Part %d of %d\n", i+1, len(paths))

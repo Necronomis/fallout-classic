@@ -35,6 +35,7 @@ extern MessageList gCeMessageList;
 
 extern bool gGameLoaded;
 
+constexpr int kGameInitDataError = -2;
 int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, WindowManagerInitFlags flags, int argc, char** argv);
 void gameReset();
 void gameExit();

@@ -150,16 +150,16 @@ static void tacticsTilesAround(int centre, int radius, std::vector<TacticsTile>&
     int centreColumn = centre % HEX_GRID_WIDTH;
     int first = std::max(centre - HEX_GRID_WIDTH * (radius + 1), 0);
     int last = std::min(centre + HEX_GRID_WIDTH * (radius + 1), HEX_GRID_SIZE);
-    for (int tile = first; tile < last; tile++) {
-        // A step changes the column by one at most, and the distance to a
-        // hex many columns away is slow to count.
-        if (abs(tile % HEX_GRID_WIDTH - centreColumn) > radius) {
-            continue;
-        }
-
-        int distance = tileDistanceBetween(centre, tile);
-        if (distance >= 1 && distance <= radius) {
-            tiles.push_back({ distance, tile });
+    int minColumn = std::max(centreColumn - radius, 0);
+    int maxColumn = std::min(centreColumn + radius + 1, HEX_GRID_WIDTH);
+    for (int rowStart = first / HEX_GRID_WIDTH * HEX_GRID_WIDTH; rowStart < last; rowStart += HEX_GRID_WIDTH) {
+        int begin = std::max(first, rowStart + minColumn);
+        int end = std::min(last, rowStart + maxColumn);
+        for (int tile = begin; tile < end; tile++) {
+            int distance = tileDistanceBetween(centre, tile);
+            if (distance >= 1 && distance <= radius) {
+                tiles.push_back({ distance, tile });
+            }
         }
     }
 
@@ -254,6 +254,8 @@ int aiTacticsCoverTile(Object* source, Object* target, int moveSteps, int* farTi
 // Whether [source] can make an attack on [target] with the gun in its hand
 // this turn: from where it stands, or from a hex on its way to the target.
 // When in doubt, it can.
+static int tacticsFindShootingTile(Object* attacker, Object* defender, HitMode hitMode, int maxSteps, int* pathLengthPtr);
+
 static bool tacticsCanAttackThisTurn(Object* source, Object* target, int actionPoints)
 {
     int cost = weaponGetActionPointCost(source, HIT_MODE_RIGHT_WEAPON_PRIMARY, false);
@@ -284,7 +286,10 @@ static bool tacticsCanAttackThisTurn(Object* source, Object* target, int actionP
         }
     }
 
-    return false;
+    // The shortest walk towards the target can miss a firing position to the side.
+    int maxSteps = std::min(aiMoveSteps(source, actionPoints - cost), kSearchRadius);
+    return maxSteps > 0
+        && tacticsFindShootingTile(source, target, HIT_MODE_RIGHT_WEAPON_PRIMARY, maxSteps, nullptr) != -1;
 }
 
 // Cover comes before anything else for a critter that has to reload or has
@@ -510,26 +515,8 @@ static int tacticsShootingPlaceFaults(Object* attacker, Object* defender, int ti
     return (inLine ? 2 : 0) + (crowded ? 1 : 0);
 }
 
-// Out of cover: with its shot blocked, the attacker walks to the nearest hex
-// it has a clear shot from that leaves it the action points to shoot; of
-// hexes equally near, to the one that is the better place to shoot from.
-bool aiTacticsMoveToShootTile(Object* attacker, Object* defender, HitMode hitMode)
+static int tacticsFindShootingTile(Object* attacker, Object* defender, HitMode hitMode, int maxSteps, int* pathLengthPtr)
 {
-    Object* weapon = critterGetWeaponForHitMode(attacker, hitMode);
-    if (weapon == nullptr || weaponGetAttackTypeForHitMode(weapon, hitMode) < ATTACK_TYPE_THROW) {
-        return false;
-    }
-
-    if (aiGetDistance(attacker) == DISTANCE_STAY) {
-        return false;
-    }
-
-    int cost = weaponGetActionPointCost(attacker, hitMode, false);
-    int maxSteps = std::min(aiMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
-    if (maxSteps <= 0) {
-        return false;
-    }
-
     int range = weaponGetRange(attacker, hitMode);
 
     std::vector<TacticsTile> tiles;
@@ -557,8 +544,12 @@ bool aiTacticsMoveToShootTile(Object* attacker, Object* defender, HitMode hitMod
 
         paths++;
         int pathLength = _make_path(attacker, attacker->tile, tile, nullptr, 0);
-        if (pathLength == 0 || pathLength > bestLength) {
+        if (pathLength == 0 || pathLength > maxSteps || pathLength > bestLength) {
             continue;
+        }
+
+        if (pathLengthPtr == nullptr) {
+            return tile;
         }
 
         int faults = tacticsShootingPlaceFaults(attacker, defender, tile);
@@ -569,6 +560,34 @@ bool aiTacticsMoveToShootTile(Object* attacker, Object* defender, HitMode hitMod
         }
     }
 
+    if (pathLengthPtr != nullptr) {
+        *pathLengthPtr = bestLength;
+    }
+    return bestTile;
+}
+
+// Out of cover: with its shot blocked, the attacker walks to the nearest hex
+// it has a clear shot from that leaves it the action points to shoot; of
+// hexes equally near, to the one that is the better place to shoot from.
+bool aiTacticsMoveToShootTile(Object* attacker, Object* defender, HitMode hitMode)
+{
+    Object* weapon = critterGetWeaponForHitMode(attacker, hitMode);
+    if (weapon == nullptr || weaponGetAttackTypeForHitMode(weapon, hitMode) < ATTACK_TYPE_THROW) {
+        return false;
+    }
+
+    if (aiGetDistance(attacker) == DISTANCE_STAY) {
+        return false;
+    }
+
+    int cost = weaponGetActionPointCost(attacker, hitMode, false);
+    int maxSteps = std::min(aiMoveSteps(attacker, attacker->data.critter.combat.ap - cost), kSearchRadius);
+    if (maxSteps <= 0) {
+        return false;
+    }
+
+    int bestLength;
+    int bestTile = tacticsFindShootingTile(attacker, defender, hitMode, maxSteps, &bestLength);
     if (bestTile == -1) {
         return false;
     }

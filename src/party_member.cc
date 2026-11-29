@@ -273,6 +273,9 @@ void partyMembersReset()
 void partyMembersExit()
 {
     gPartyMemberDescriptionsLength = 0;
+    gPartyMembersLength = 0;
+    _partyStatePrepped = 0;
+    _partyMemberItemCount = 20000;
 
     gPartyMemberProtoIds.clear();
     gPartyMembers.clear();

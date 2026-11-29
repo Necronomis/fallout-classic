@@ -263,7 +263,8 @@ WindowManagerErr windowManagerInit(VideoSystemInitProc* videoSystemInitProc, Vid
     _GNW_wcolor[2] = 8456;
     _GNW_wcolor[1] = 15855;
 
-    atexit(windowManagerExit);
+    static const int exitRegistration = atexit(windowManagerExit);
+    (void)exitRegistration;
 
     return WINDOW_MANAGER_OK;
 }
@@ -297,7 +298,12 @@ void windowManagerExit(void)
             textFontsExit();
             _colorsClose();
 
-            SDL_DestroyWindow(gSdlWindow);
+            if (collectionIsInProcess()) {
+                screenReleaseChapterResources();
+            } else {
+                SDL_DestroyWindow(gSdlWindow);
+                gSdlWindow = nullptr;
+            }
 
             gWindowSystemInitialized = false;
 
@@ -1033,11 +1039,9 @@ void win_drag(int win)
 
     Rect rect = window->rect;
 
-    tickersExecute();
-
-    _mouse_info();
-
-    while ((mouseGetEvent() & MouseButtonEvent::AnyButtonUp) == MouseButtonEvent::None) {
+    while (gProgramIsActive
+        && (mouseGetEvent() & (MouseButtonEvent::AnyButtonDown | MouseButtonEvent::AnyButtonRepeat)) != MouseButtonEvent::None
+        && (mouseGetEvent() & MouseButtonEvent::AnyButtonUp) == MouseButtonEvent::None) {
         sharedFpsLimiter.mark();
 
         if (dx != 0 || dy != 0) {
@@ -1062,6 +1066,8 @@ void win_drag(int win)
         }
 
         mouseGetPosition(&mx, &my);
+        // This loop takes over from inputGetInput while a window is dragged.
+        _GNW95_process_message();
         tickersExecute();
 
         _mouse_info();

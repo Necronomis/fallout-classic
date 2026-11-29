@@ -58,16 +58,17 @@ already in the Download folder are used instead. Keep the screen on while it wor
 press Install again and it carries on. Afterwards you can delete the two folders and any parts
 from Download.
 
-The app starts on the title screen. Touch moves the cursor like a trackpad and a tap clicks; the
-buttons beside the picture are the quick actions; the phone's Back button is Escape. Moving
-between the title and a chapter restarts the app, which takes a few seconds. A controller works
-as on PC.
+The app starts on the title screen, where you can tap a chapter row directly. In gameplay, touch
+moves the cursor like a trackpad and a tap clicks. The buttons beside the picture provide quick
+actions, and the phone's Back button is Escape. When a controller connects, the touch buttons
+and automatic highlighting are paused. Touch trackpad input remains available.
 
 ## Playing
 
 The title screen lists the chapters in story order. Pick one with the mouse, the arrow keys and
 Enter, or the number keys 1 to 6. Choosing Exit on a chapter's own main menu brings you back to
-the title screen. The `README.txt` in the install folder describes what every chapter shares,
+the title screen. The collection switches chapter data in the same process and window.
+The `README.txt` in the install folder describes what every chapter shares,
 where saves live and where each game's options are.
 
 ### Controller
@@ -75,7 +76,8 @@ where saves live and where each game's options are.
 Plug in or pair a game controller and it works in every chapter; with none connected nothing
 changes. Left stick moves the cursor, right stick pans the map, R1 or A clicks (hold to drag),
 L1 or B right-clicks, Start is the menu, Select the Pip-Boy, X reloads, Y swaps hands and R3
-centres the view on you. Hold a D-pad direction for a radial menu and pick with the right stick:
+centres the view on you. Hold L2 to slow the cursor and R2 to highlight. The cursor and camera
+can still move during NPC combat animations. Hold a D-pad direction for a radial menu and pick with the right stick:
 left for skills, right for inventory, character, Pip-Boy, map, crafting and Skilldex, up for
 combat actions, down for quicksave, quickload and the highlight. Tap the direction to repeat the
 last pick. The bindings are in `controller.ini` in each chapter's folder after the first time a
@@ -137,3 +139,5 @@ games' engine rules (Nevada's, Sonora's, Resurrection's and Olympus's own exe ch
 engine needs, the inventory filter, composed speech for talking heads, a tactical combat AI
 ([AI_TACTICS.md](AI_TACTICS.md)), and the sfall features those games use
 ([SFALL_COMPATIBILITY.md](SFALL_COMPATIBILITY.md)).
+
+See [the collection handoff](docs/collection-handoff.md) for packaging notes and regression checks.

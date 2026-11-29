@@ -18,6 +18,7 @@
 #include "platform/ios/quick_toolbar.h"
 #include "svga.h"
 #include "touch.h"
+#include "title_screen.h"
 #include "window_manager.h"
 
 namespace fallout {
@@ -41,7 +42,7 @@ static void _mouse_clip();
 // - 15: black
 //
 // 0x51E250 or_mask
-static unsigned char gMouseDefaultCursor[MOUSE_DEFAULT_CURSOR_SIZE] = {
+static constexpr unsigned char kMouseDefaultCursor[MOUSE_DEFAULT_CURSOR_SIZE] = {
     // clang-format off
     1,  1,  1,  1,  1,  1,  1, 0,
     1, 15, 15, 15, 15, 15,  1, 0,
@@ -53,6 +54,8 @@ static unsigned char gMouseDefaultCursor[MOUSE_DEFAULT_CURSOR_SIZE] = {
     0,  0,  0,  0,  1,  1,  1, 1,
     // clang-format on
 };
+
+static unsigned char gMouseDefaultCursor[MOUSE_DEFAULT_CURSOR_SIZE];
 
 // 0x51E290 mouse_idling
 static int _mouse_idling = 0;
@@ -143,6 +146,9 @@ int mouseInit()
 {
     gMouseInitialized = false;
     _mouse_disabled = 0;
+    last_buttons = MouseButtonEvent::None;
+    gMouseEvent = MouseButtonEvent::None;
+    _raw_buttons = MouseButtonEvent::None;
 
     gCursorIsHidden = true;
 
@@ -186,7 +192,7 @@ void mouseFree()
 static void mousePrepareDefaultCursor()
 {
     for (int index = 0; index < 64; index++) {
-        switch (gMouseDefaultCursor[index]) {
+        switch (kMouseDefaultCursor[index]) {
         case 0:
             gMouseDefaultCursor[index] = COLOR_BLACK;
             break;
@@ -525,6 +531,10 @@ void _mouse_info()
 
         switch (gesture.type) {
         case kTap: {
+            if (gesture.numberOfTouches == 1 && titleScreenHandleTap(gesture.x, gesture.y)) {
+                break;
+            }
+
             // Toolbar taps bypass the mouse pipeline entirely: the handler
             // invokes the action in place, so the cursor never moves.
             // Skip when touchscreen mode is active (dialog, inventory, etc.)
@@ -720,6 +730,8 @@ void _mouse_info()
 }
 
 // 0x4CA698
+static void mouseSetPositionRaw(int x, int y);
+
 void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
 {
     // 0x6AC7E4
@@ -751,6 +763,7 @@ void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
     }
 
     _mouse_idling = 0;
+    MouseButtonEvent changedButtons = static_cast<MouseButtonEvent>(static_cast<unsigned int>(buttons) ^ static_cast<unsigned int>(last_buttons));
     last_buttons = buttons;
     previousEvent = gMouseEvent;
     gMouseEvent = MouseButtonEvent::None;
@@ -802,7 +815,7 @@ void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
             gMouseCursorX += delta_x;
             gMouseCursorY += delta_y;
         } else {
-            _mouse_set_position(delta_x, delta_y);
+            mouseSetPositionRaw(delta_x, delta_y);
         }
         _mouse_clip();
 
@@ -817,6 +830,12 @@ void _mouse_simulate_input(int delta_x, int delta_y, MouseButtonEvent buttons)
             _raw_x = delta_x;
             _raw_y = delta_y;
         }
+    }
+    if ((changedButtons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+        inputHandleLogicalMouseClick(SDL_BUTTON_LEFT, (buttons & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None);
+    }
+    if ((changedButtons & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None) {
+        inputHandleLogicalMouseClick(SDL_BUTTON_RIGHT, (buttons & MouseButtonEvent::RightButtonDown) != MouseButtonEvent::None);
     }
 }
 
@@ -864,6 +883,18 @@ void mouseGetPosition(int* xPtr, int* yPtr)
 
 // 0x4CAA04
 void _mouse_set_position(int x, int y)
+{
+    bool visible = gMouseInitialized && !gCursorIsHidden;
+    if (visible) {
+        mouseHideCursor();
+    }
+    mouseSetPositionRaw(x, y);
+    if (visible) {
+        mouseShowCursor();
+    }
+}
+
+static void mouseSetPositionRaw(int x, int y)
 {
     gMouseCursorX = x - _mouse_hotx;
     gMouseCursorY = y - _mouse_hoty;

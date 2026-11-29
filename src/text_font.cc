@@ -145,8 +145,11 @@ void textFontsExit()
         if (textFontDescriptor->glyphCount != 0) {
             internal_free(textFontDescriptor->glyphs);
             internal_free(textFontDescriptor->data);
+            *textFontDescriptor = {};
         }
     }
+    gFontManagersCount = 0;
+    gCurrentTextFontDescriptor = nullptr;
 }
 
 // 0x4D55FC load_font

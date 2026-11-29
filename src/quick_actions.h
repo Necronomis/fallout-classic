@@ -59,6 +59,8 @@ bool quickActionsHighlightIsOn();
 
 // Keeps the highlight toggle's choice once per frame.
 void quickActionsTick();
+void quickActionsCombatTurnChanged();
+void quickActionsReset();
 
 } // namespace fallout
 

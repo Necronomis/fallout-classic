@@ -3,6 +3,8 @@
 #include <SDL.h>
 
 #include "combat.h"
+#include "controller.h"
+#include "win32.h"
 #include "debug.h"
 #include "game.h"
 #include "game_movie.h"
@@ -75,7 +77,7 @@ static bool gHighlightConfigRead = false;
 static int gHighlightKey = 0;
 static bool gHighlightAlwaysOn = false;
 static bool gHighlightToggled = false;
-static bool gHighlightWasShown = false;
+static bool gHighlightKeyHeld = false;
 
 const char* quickActionGetName(QuickAction action)
 {
@@ -128,48 +130,69 @@ static void highlightReadConfig()
     }
 }
 
+static bool highlightEnabled()
+{
+    bool held = gProgramIsActive && controllerHighlightHeld();
+#if __ANDROID__
+    if (controllerIsConnected()) {
+        return held;
+    }
+#endif
+    return held || (gHighlightAlwaysOn != gHighlightToggled);
+}
+
 bool quickActionsHighlightIsOn()
 {
     highlightReadConfig();
-    return gHighlightAlwaysOn != gHighlightToggled;
+    return highlightEnabled();
+}
+
+void quickActionsReset()
+{
+    gHighlightConfigRead = false;
+    gHighlightKey = 0;
+    gHighlightAlwaysOn = false;
+    gHighlightToggled = false;
+    gHighlightKeyHeld = false;
+}
+
+void quickActionsCombatTurnChanged()
+{
+    // The highlighting script removes outlines in its combat-turn hook.
+    gHighlightKeyHeld = false;
 }
 
 void quickActionsTick()
 {
-    if (!gHighlightConfigRead || !gGameLoaded) {
+    if (!gGameLoaded) {
+        gHighlightKeyHeld = false;
         return;
     }
 
-    bool shown = quickActionsMapIsShown();
+    highlightReadConfig();
+    bool enabled = highlightEnabled();
     if (gHighlightAlwaysOn) {
-        // A loaded game brings its own sfall globals.
-        int paused;
-        if (!sfall_gl_vars_fetch(HIGHLIGHTING_OFF_GLOBAL, paused)) {
-            paused = 0;
+        int paused = 0;
+        sfall_gl_vars_fetch(HIGHLIGHTING_OFF_GLOBAL, paused);
+        if ((paused == 0) != enabled) {
+            sfall_gl_vars_store(HIGHLIGHTING_OFF_GLOBAL, enabled ? 0 : 1);
         }
-        if ((paused != 0) != gHighlightToggled) {
-            sfall_gl_vars_store(HIGHLIGHTING_OFF_GLOBAL, gHighlightToggled ? 1 : 0);
-        }
-    } else if (gHighlightToggled && shown && !gHighlightWasShown && gHighlightKey != 0) {
-        // gl_highlighting lets go of a held key's outlines in other screens
-        // and in combat, so the hold starts again on the map.
-        sfall_kb_run_key_hook(gHighlightKey, true);
     }
-    gHighlightWasShown = shown;
+    if (gHighlightKey != 0) {
+        bool useKey = !gHighlightAlwaysOn ? enabled : isInCombat() && gProgramIsActive && controllerHighlightHeld();
+        bool held = useKey && quickActionsMapIsShown();
+        if (held != gHighlightKeyHeld) {
+            sfall_kb_run_key_hook(gHighlightKey, held);
+            gHighlightKeyHeld = held;
+        }
+    }
 }
 
 static void highlightToggle()
 {
     highlightReadConfig();
     gHighlightToggled = !gHighlightToggled;
-
-    if (gHighlightAlwaysOn) {
-        sfall_gl_vars_store(HIGHLIGHTING_OFF_GLOBAL, gHighlightToggled ? 1 : 0);
-    } else if (gHighlightKey != 0) {
-        sfall_kb_run_key_hook(gHighlightKey, gHighlightToggled);
-    }
-    gHighlightWasShown = quickActionsMapIsShown();
-
+    quickActionsTick();
     debugPrint("Highlight: %s\n", quickActionsHighlightIsOn() ? "on" : "off");
 }
 
@@ -218,6 +241,10 @@ bool quickActionIsAvailable(QuickAction action)
 
 void quickActionRun(QuickAction action)
 {
+    if (inputIsCombatAnimation()) {
+        return;
+    }
+
     debugPrint("Quick action: %s\n", quickActionGetName(action));
 
     switch (action) {

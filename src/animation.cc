@@ -290,7 +290,7 @@ void animationResetCombatCheck()
 
 typedef struct PathNode {
     int tile;
-    int from;
+    int parentIndex;
     // actual type is likely char
     Rotation rotation;
     int estimate;
@@ -1847,7 +1847,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
     gPathfinderProcessedTiles[from / 8] |= 1 << (from & 7);
 
     gOpenPathNodeList[0].tile = from;
-    gOpenPathNodeList[0].from = -1;
+    gOpenPathNodeList[0].parentIndex = -1;
     gOpenPathNodeList[0].rotation = ROTATION_FIRST;
     gOpenPathNodeList[0].estimate = _tile_idistance(from, to);
     gOpenPathNodeList[0].cost = 0;
@@ -1959,7 +1959,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
 
             PathNode* v27 = &(gOpenPathNodeList[v25]);
             v27->tile = tile;
-            v27->from = temp.tile;
+            v27->parentIndex = closedPathNodeListLength - 1;
             v27->rotation = rotation;
 
             int newX;
@@ -2010,29 +2010,11 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
                 v39 += 1;
             }
 
-            int j = 0;
-            while (gClosedPathNodeList[j].tile != temp.from) {
-                j++;
-            }
-
-            PathNode* v36 = &(gClosedPathNodeList[j]);
-            memcpy(&temp, v36, sizeof(temp));
+            temp = gClosedPathNodeList[temp.parentIndex];
         }
 
         if (rotations != nullptr) {
-            // Looks like array resevering, probably because A* finishes it's path from end to start,
-            // this probably reverses it start-to-end.
-            unsigned char* beginning = rotations;
-            unsigned char* ending = rotations + index - 1;
-            int middle = index / 2;
-            for (int index = 0; index < middle; index++) {
-                unsigned char rotation = *ending;
-                *ending = *beginning;
-                *beginning = rotation;
-
-                ending -= 1;
-                beginning += 1;
-            }
+            std::reverse(rotations, rotations + index);
         }
 
         return index;

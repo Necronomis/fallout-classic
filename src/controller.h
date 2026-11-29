@@ -16,6 +16,9 @@ void controllerHandleEvent(const SDL_Event* event);
 // Runs once a frame from the event loop: the radial menu, the map's pan.
 void controllerTick();
 
+bool controllerIsConnected();
+bool controllerHighlightHeld();
+
 // The cursor's movement and the buttons the controller holds since the last
 // call, in game pixels. False when no controller is open.
 bool controllerGetMouse(int* dx, int* dy, MouseButtonEvent* buttons);

@@ -1542,6 +1542,8 @@ void windowClose()
 
     if (gWindowInputHandlers != nullptr) {
         internal_free_safe(gWindowInputHandlers, __FILE__, __LINE__); // "..\\int\\WINDOW.C", 1573
+        gWindowInputHandlers = nullptr;
+        gWindowInputHandlersLength = 0;
     }
 
     mouseManagerExit();

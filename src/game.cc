@@ -166,9 +166,10 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     gIsMapper = isMapper;
 
     if (gameDbInit() == -1) {
+        dbCloseAll();
         settingsExit(false);
         sfallConfigExit();
-        return -1;
+        return kGameInitDataError;
     }
 
     // Content config reads from the VFS, so it must be initialized after gameDbInit.
@@ -550,6 +551,7 @@ void gameExit()
     windowClose();
     messageListRepositoryExit();
     dbCloseAll();
+    sfall_ini_cache_clear();
     settingsExit(true);
     contentConfigExit();
     sfallConfigExit();

@@ -135,6 +135,9 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
     width = settings.screen.resolution_x;
     height = settings.screen.resolution_y;
     int scale = settings.screen.scale;
+    gScreenIntegerScale = false;
+    gScreenZoomFilter = -1;
+    gScreenZoomPrescale = 1;
 
     if (settings.screen.auto_resolution && screenPickAutoResolution(&width, &height, &scale)) {
         // Already in game pixels.
@@ -185,6 +188,14 @@ int _init_vesa_mode(int width, int height)
 // 0x4CAEDC GNW95_init_window
 int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
 {
+    Uint32 fullscreen = 0;
+    if (mode == WindowMode::Fullscreen) {
+        fullscreen = SDL_WINDOW_FULLSCREEN;
+    } else if (mode == WindowMode::WindowedFullscreen) {
+        fullscreen = SDL_WINDOW_FULLSCREEN_DESKTOP;
+        SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+    }
+
     if (gSdlWindow == nullptr) {
 #ifdef _WIN32
         // Fallout Classic: SDL's OpenGL renderer ran at under 2 FPS on a
@@ -204,35 +215,40 @@ int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
             windowFlags |= SDL_WINDOW_HIDDEN;
         }
 
-        if (mode == WindowMode::Fullscreen) {
-            windowFlags |= SDL_WINDOW_FULLSCREEN;
-        } else if (mode == WindowMode::WindowedFullscreen) {
-            windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-
-            // Prevent SDL from minimizing the window when it loses focus.
-            // Without this, SDL_WINDOW_FULLSCREEN_DESKTOP on Linux with
-            // NVIDIA multi-monitor setups deactivates secondary displays
-            // or triggers X11 BadRRCrtc errors.
-            SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
-        }
+        windowFlags |= fullscreen;
 
         gSdlWindow = SDL_CreateWindow(gProgramWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width * scale, height * scale, windowFlags);
 
         if (gSdlWindow == nullptr) {
             return -1;
         }
-
-        if (!createRenderer(width, height)) {
-            destroyRenderer();
-
-            SDL_DestroyWindow(gSdlWindow);
-            gSdlWindow = nullptr;
-
-            return -1;
+    }
+#if !__ANDROID__ && !(defined(__APPLE__) && TARGET_OS_IOS)
+    else if (collectionIsInProcess()) {
+        Uint32 currentMode = SDL_GetWindowFlags(gSdlWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+        if (currentMode != fullscreen && SDL_SetWindowFullscreen(gSdlWindow, fullscreen) != 0) {
+            debugPrint("Could not change chapter window mode: %s\n", SDL_GetError());
         }
+        if (fullscreen == 0) {
+            SDL_SetWindowSize(gSdlWindow, width * scale, height * scale);
+        }
+    }
+#endif
+
+    if (gSdlRenderer == nullptr && !createRenderer(width, height)) {
+        destroyRenderer();
+        SDL_DestroyWindow(gSdlWindow);
+        gSdlWindow = nullptr;
+        return -1;
     }
 
     return 0;
+}
+
+void screenReleaseChapterResources()
+{
+    directDrawFree();
+    destroyRenderer();
 }
 
 // 0x4CAF9C GNW95_init_DirectDraw
@@ -454,6 +470,7 @@ static bool createRenderer(int width, int height)
 
 static void destroyRenderer()
 {
+    thumbBarRendererReset();
     if (gSdlTextureSurface != nullptr) {
         SDL_FreeSurface(gSdlTextureSurface);
         gSdlTextureSurface = nullptr;

@@ -49,6 +49,8 @@ struct Row {
     Rect hit;
 };
 
+const std::vector<Row>* gInputRows = nullptr;
+int gTappedRow = -1;
 int gWindow = -1;
 unsigned char* gBuffer = nullptr;
 int gWidth = 0;
@@ -152,6 +154,16 @@ int rowAt(const std::vector<Row>& rows, int x, int y)
 
 } // namespace
 
+bool titleScreenHandleTap(int x, int y)
+{
+    if (gInputRows == nullptr) {
+        return false;
+    }
+
+    gTappedRow = rowAt(*gInputRows, x, y);
+    return true;
+}
+
 void titleScreenRun()
 {
     gWidth = screenGetWidth();
@@ -224,7 +236,10 @@ void titleScreenRun()
 
     while (true) {
         sharedFpsLimiter.mark();
+        gTappedRow = -1;
+        gInputRows = &rows;
         int key = inputGetInput();
+        gInputRows = nullptr;
 
         int mouseX = 0;
         int mouseY = 0;
@@ -236,7 +251,7 @@ void titleScreenRun()
         lastMouseX = mouseX;
         lastMouseY = mouseY;
 
-        int chosen = -1;
+        int chosen = gTappedRow;
         if (mouseMoved && hovered != -1 && hovered != selected) {
             selected = hovered;
             draw(rows, selected, -1);
@@ -283,9 +298,10 @@ void titleScreenRun()
                 continue;
             }
 
-            // Only comes back if the host could not start the chapter.
             collectionRememberChapter(rows[chosen].id);
-            collectionSwitchTo(rows[chosen].id);
+            if (collectionSwitchTo(rows[chosen].id)) {
+                break;
+            }
             selected = chosen;
             draw(rows, selected, -1);
             paletteFadeTo(_cmap);

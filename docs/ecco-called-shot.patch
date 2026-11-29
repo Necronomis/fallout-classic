@@ -1,0 +1,18 @@
+--- a/_pbs_main/gl_pbs_ai.ssl
++++ b/_pbs_main/gl_pbs_ai.ssl
+@@ -30 +29,0 @@
+-   modified_hit_chance;
+@@ -116 +114,0 @@
+-         modified_hit_chance := math_clamp(hitChance, 0, 95);
+@@ -173,2 +171,9 @@
+-         set_sfall_return(modified_hit_chance);
+-         set_sfall_arg(0, modified_hit_chance);
++         // A skipped or rejected called shot has no candidate chance.
++         // Calculate the chance for the body part actually selected.
++         variable weapon := item_hit_with(attacker, attackType),
++                  ranged := item_w_subtype(weapon, attackType) == WEAPON_TYPE_RANGED,
++                  chance := hitChanceRaw - calc_bodypart_hit_modifier(bodyPart, ranged)
++                                         + calc_bodypart_hit_modifier(newBodyPart, ranged);
++         chance := math_clamp(chance, -99, 95);
++         set_sfall_return(chance);
++         set_sfall_arg(0, chance);

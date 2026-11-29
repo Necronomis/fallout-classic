@@ -187,9 +187,9 @@ int artInit()
     }
 
     const char* language = settings.system.language.c_str();
-    if (compat_stricmp(language, ENGLISH) != 0) {
+    gArtLanguageInitialized = compat_stricmp(language, ENGLISH) != 0;
+    if (gArtLanguageInitialized) {
         strcpy(gArtLanguage, language);
-        gArtLanguageInitialized = true;
     }
 
     bool critterDbSelected = false;
@@ -445,6 +445,9 @@ void artReset()
 void artExit()
 {
     cacheFree(&gArtCache);
+    gNamedArtCache.clear();
+    gNamedArtCacheCurrentBytes = 0;
+    gNamedArtCacheMruCounter = 0;
 
     internal_free(_anon_alias);
     internal_free(gArtCritterFidShoudRunData);

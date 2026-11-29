@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <cstdarg>
 #include <deque>
+#include <errno.h>
 #include <memory>
 #include <mutex>
 #include <stdio.h>
@@ -15,6 +16,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <direct.h>
 #include <io.h>
 #include <windows.h>
 #else
@@ -37,6 +39,7 @@
 #include "config.h"
 #include "debug.h"
 #include "palette.h"
+#include "platform_compat.h"
 #include "svga.h"
 #include "window_manager.h"
 
@@ -50,6 +53,8 @@ constexpr char kTitleId[] = "title";
 constexpr int kReadyTimeoutMs = 180000;
 
 bool gHost = false;
+bool gInProcess = false;
+std::string gNextChapter;
 bool gHandoff = false;
 bool gTitle = false;
 std::string gChapterId;
@@ -618,7 +623,12 @@ std::unique_ptr<Child> startEngine(const std::string& id)
 void collectionParseCommandLine(int argc, char** argv)
 {
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--in-process") == 0 && i + 1 < argc) {
+            gInProcess = true;
+            gHandoff = true;
+            gIniPath = argv[++i];
+            gNextChapter = kTitleId;
+        } else if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
             gHost = true;
             gIniPath = argv[++i];
         } else if (strcmp(argv[i], "--collection") == 0 && i + 1 < argc) {
@@ -632,14 +642,15 @@ void collectionParseCommandLine(int argc, char** argv)
         }
     }
 
-    // Double-clicked (or started by Steam) with collection.ini next to the exe:
-    // this is the host.
+    // Double-clicked (or started by Steam) with collection.ini next to the exe.
     if (!gHost && !gHandoff && argc >= 1) {
         std::string candidate = joinPath(directoryOf(argv[0]), "collection.ini");
         FILE* stream = fopen(candidate.c_str(), "rb");
         if (stream != nullptr) {
             fclose(stream);
-            gHost = true;
+            gInProcess = true;
+            gHandoff = true;
+            gNextChapter = kTitleId;
             gIniPath = candidate;
         }
     }
@@ -647,11 +658,41 @@ void collectionParseCommandLine(int argc, char** argv)
     if (!gIniPath.empty()) {
         // Children change directory, so everything is absolute from here on.
         gIniPath = absolutePath(gIniPath);
-        loadCollection(gIniPath.c_str());
+        if (!loadCollection(gIniPath.c_str()) && gInProcess) {
+            fprintf(stderr, "Cannot load collection manifest %s\n", gIniPath.c_str());
+            gNextChapter.clear();
+        }
     }
 }
 
 bool collectionIsHost() { return gHost; }
+bool collectionIsInProcess() { return gInProcess; }
+
+bool collectionEnterNextChapter(std::string& executable)
+{
+    if (gNextChapter.empty()) {
+        return false;
+    }
+
+    gTitle = gNextChapter == kTitleId;
+    gChapterId.swap(gNextChapter);
+    gNextChapter.clear();
+    std::string dir = collectionOwnDir();
+#ifdef _WIN32
+    int result = _chdir(dir.c_str());
+#else
+    int result = chdir(dir.c_str());
+#endif
+    if (result != 0) {
+        fprintf(stderr, "Cannot enter chapter directory %s: %s\n", dir.c_str(), strerror(errno));
+        return false;
+    }
+
+    // Config readers use argv[0] to locate files alongside the chapter.
+    executable = joinPath(dir, gEngineExe);
+    return true;
+}
+
 bool collectionIsHandoff() { return gHandoff; }
 bool collectionIsTitle() { return gTitle; }
 bool collectionHostGone() { return gHandoff && gHostGone; }
@@ -668,7 +709,7 @@ std::string collectionOwnDir()
 void collectionStartIo()
 {
 #if !__ANDROID__
-    if (!gHandoff) return;
+    if (!gHandoff || gInProcess) return;
     ignoreBrokenPipe();
     std::thread(readCommands).detach();
 #endif
@@ -677,6 +718,12 @@ void collectionStartIo()
 void collectionWaitForShow()
 {
     if (!gHandoff || gSdlWindow == nullptr) return;
+
+    if (gInProcess) {
+        SDL_ShowWindow(gSdlWindow);
+        renderPresent();
+        return;
+    }
 
 #if __ANDROID__
     // Nothing to wait for: the previous chapter's process is already gone.
@@ -731,6 +778,19 @@ bool collectionSwitchTo(const std::string& id)
 {
     if (!gHandoff || gHostGone) return false;
 
+    if (gInProcess) {
+        const CollectionChapter* chapter = findChapter(id);
+        if (id != kTitleId && chapter == nullptr) {
+            return false;
+        }
+        std::string dir = joinPath(gRoot, chapter != nullptr ? chapter->dir : gTitleDir);
+        if (!compat_is_dir(dir.c_str())) {
+            return false;
+        }
+        gNextChapter = id;
+        return true;
+    }
+
     gFailRequested = false;
     int card = showLoadingCard(id);
 
@@ -770,7 +830,7 @@ bool collectionSwitchTo(const std::string& id)
 void collectionQuit()
 {
 #if !__ANDROID__
-    if (!gHandoff) return;
+    if (!gHandoff || gInProcess) return;
     sendLine("QUIT");
 #endif
 }

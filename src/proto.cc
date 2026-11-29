@@ -95,7 +95,7 @@ static int _protos_been_initialized = 0;
 
 // obj_dude_proto
 // 0x51C370 pc_proto
-static CritterProto gDudeProto = {
+static constexpr CritterProto kInitialDudeProto = {
     ProtoId(CritterProtoTypeId::Dude).pid(),
     -1,
     0x1000001,
@@ -116,6 +116,7 @@ static CritterProto gDudeProto = {
     0,
     0,
 };
+static CritterProto gDudeProto = kInitialDudeProto;
 
 // 0x51C534 proto_path_base
 static char* _proto_path_base = _aProto_0;
@@ -1528,6 +1529,8 @@ void protoExit()
 
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_PROTO, nullptr);
     messageListFree(&gProtoMessageList);
+    gDudeProto = kInitialDudeProto;
+    _protos_been_initialized = 0;
 }
 
 // Count .pro lines in .lst files.

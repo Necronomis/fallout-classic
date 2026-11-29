@@ -49,7 +49,7 @@
 
 namespace fallout {
 
-static bool falloutInit(int argc, char** argv);
+static int falloutInit(int argc, char** argv);
 static int main_reset_system();
 static void main_exit_system();
 static int _main_load_new(char* fname);
@@ -84,7 +84,7 @@ static bool commandLineDevEndgame = false;
 static bool commandLineDevEndgameMovie = false;
 
 // 0x48099C
-int falloutMain(int argc, char** argv)
+static int runChapter(int argc, char** argv)
 {
     // Fallout Classic chapters overlap during a handoff, so skip the
     // single-instance lock there too.
@@ -94,8 +94,9 @@ int falloutMain(int argc, char** argv)
 
     collectionStartIo();
 
-    if (!falloutInit(argc, argv)) {
-        return 1;
+    int initResult = falloutInit(argc, argv);
+    if (initResult != 0) {
+        return initResult;
     }
 
     mainParseCommandLineArguments(argc, argv);
@@ -240,10 +241,10 @@ int falloutMain(int argc, char** argv)
                 if (collectionIsHandoff() && !collectionHostGone()) {
                     mainMenuWindowHide(true);
                     backgroundSoundDelete();
-                    collectionSwitchTo("title");
-                    // The switch failed: stay in this chapter.
-                    _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
-                    break;
+                    if (!collectionSwitchTo("title")) {
+                        _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+                        break;
+                    }
                 }
                 done = true;
                 mainMenuWindowHide(true);
@@ -264,16 +265,36 @@ int falloutMain(int argc, char** argv)
     return 0;
 }
 
-// 0x480CC0
-static bool falloutInit(int argc, char** argv)
+int falloutMain(int argc, char** argv)
 {
-    // set flag to 1 to initialize _screen_buffer for WINDOW_TRANSPARENT
-    const char* title = collectionIsHandoff() ? "Fallout Classic" : "FALLOUT II";
-    if (gameInitWithOptions(title, false, 0, WINDOW_MANAGER_INIT_FLAG_BUFFERED, argc, argv) == -1) {
-        return false;
+    if (!collectionIsInProcess()) {
+        return runChapter(argc, argv) == 0 ? 0 : 1;
     }
 
-    return true;
+    std::string executable;
+    if (!collectionEnterNextChapter(executable)) {
+        return 1;
+    }
+
+    do {
+        char* chapterArgs[] = { executable.data(), nullptr };
+        _game_user_wants_to_quit = GAME_QUIT_REQUEST_NONE;
+        int result = runChapter(1, chapterArgs);
+        if (result == kGameInitDataError && !collectionIsTitle() && collectionSwitchTo("title")) {
+            continue;
+        }
+        if (result != 0) {
+            return 1;
+        }
+    } while (collectionEnterNextChapter(executable));
+    return 0;
+}
+
+// 0x480CC0
+static int falloutInit(int argc, char** argv)
+{
+    const char* title = collectionIsHandoff() ? "Fallout Classic" : "FALLOUT II";
+    return gameInitWithOptions(title, false, 0, WINDOW_MANAGER_INIT_FLAG_BUFFERED, argc, argv);
 }
 
 static void mainParseCommandLineArguments(int argc, char** argv)

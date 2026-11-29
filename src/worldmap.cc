@@ -1807,6 +1807,7 @@ void wmWorldMap_exit()
 
     if (wmMapInfoList != nullptr) {
         internal_free(wmMapInfoList);
+        wmMapInfoList = nullptr;
     }
 
     wmMaxMapNum = 0;

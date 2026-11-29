@@ -23,6 +23,7 @@
 #include "interface.h"
 #include "map.h"
 #include "platform_compat.h"
+#include "platform/ios/quick_toolbar.h"
 #include "quick_actions.h"
 #include "settings.h"
 #include "svga.h"
@@ -45,7 +46,7 @@ namespace fallout {
 // Stick travel ignored around the centre, of 32767.
 #define STICK_DEADZONE 0.18f
 
-// A trigger pressed past this slows the cursor for fine aim.
+// L2 pressed past this slows the cursor for fine aim.
 #define TRIGGER_PRECISION 0.2f
 #define PRECISION_FACTOR 0.35f
 
@@ -236,10 +237,24 @@ void controllerInit()
     }
 
     gControllerInitialized = true;
+    gBindingsLoaded = false;
+    gControllerLastInput = 0;
+    gLeftButtonHeld = false;
+    gRightButtonHeld = false;
+    gCursorLastTick = 0;
+    gCursorFullTiltSince = 0;
+    gCursorRemainderX = 0.0f;
+    gCursorRemainderY = 0.0f;
+    gCursorDx = 0;
+    gCursorDy = 0;
+    gPanLastStep = 0;
     std::fill(gButtonBindings, gButtonBindings + SDL_CONTROLLER_BUTTON_MAX, QUICK_ACTION_NONE);
     std::fill(gRadialLastPick, gRadialLastPick + RADIAL_COUNT, QUICK_ACTION_NONE);
 
     if (settings.debug.virtual_controller) {
+        gVirtualCommands.clear();
+        gVirtualScriptTime = 0;
+        gVirtualScriptSize = -1;
         virtualControllerAttach();
     }
 
@@ -298,6 +313,9 @@ static void controllerOpen(int deviceIndex)
     }
 
     gControllerInstanceId = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gController));
+#if __ANDROID__
+    quickToolbarHide();
+#endif
 
     char* mapping = SDL_GameControllerMapping(gController);
     debugPrint("Controller: %s connected (mapping %s)\n", SDL_GameControllerName(gController), mapping != nullptr ? mapping : "none");
@@ -324,6 +342,11 @@ static void controllerClose()
             break;
         }
     }
+#if __ANDROID__
+    if (gController == nullptr && !interfaceBarIsHidden()) {
+        quickToolbarShow();
+    }
+#endif
 }
 
 void controllerHandleEvent(const SDL_Event* event)
@@ -411,7 +434,7 @@ static void controllerHandleButton(SDL_GameControllerButton button, bool pressed
     case QUICK_ACTION_RADIAL_RIGHT: {
         int radial = RADIAL_UP + (action - QUICK_ACTION_RADIAL_UP);
         if (pressed) {
-            if (gRadial == -1 && quickActionsMapIsShown()) {
+            if (gRadial == -1 && !inputIsCombatAnimation() && quickActionsMapIsShown()) {
                 gRadial = radial;
                 gRadialDownTime = SDL_GetTicks();
                 gRadialOpen = false;
@@ -504,7 +527,7 @@ static void controllerUpdateCursor()
         gCursorFullTiltSince = 0;
     }
 
-    float trigger = std::max(controllerAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT), controllerAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
+    float trigger = controllerAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT);
     if (trigger > TRIGGER_PRECISION) {
         speed *= PRECISION_FACTOR;
     }
@@ -545,6 +568,16 @@ static void controllerUpdatePan()
     if (dx != 0 || dy != 0) {
         mapScroll(dx, dy);
     }
+}
+
+bool controllerIsConnected()
+{
+    return gController != nullptr;
+}
+
+bool controllerHighlightHeld()
+{
+    return controllerAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 0.5f;
 }
 
 bool controllerGetMouse(int* dx, int* dy, MouseButtonEvent* buttons)
@@ -664,7 +697,7 @@ static void controllerWriteDefaultBindings()
     for (int action = QUICK_ACTION_MENU; action < QUICK_ACTION_RADIAL_UP; action++) {
         fprintf(stream, " %s", quickActionGetName(static_cast<QuickAction>(action)));
     }
-    fprintf(stream, "\n; or none. The left stick moves the cursor (slower while a trigger is half pressed), the right stick\n");
+    fprintf(stream, "\n; or none. Hold R2 to highlight. The left stick moves the cursor (slower while L2 is held), the right stick\n");
     fprintf(stream, "; scrolls the map.\n");
     fprintf(stream, "\n[buttons]\n");
     for (const ButtonDefault& entry : kButtonDefaults) {

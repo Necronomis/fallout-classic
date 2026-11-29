@@ -56,7 +56,6 @@ static void screenshotBlitter(unsigned char* src, int src_pitch, int a3, int x, 
 static void buildNormalizedQwertyKeys();
 static void _GNW95_process_key(KeyboardData* data);
 static int inputGetHookMouseButton(int sdlButton);
-static void inputHandleMouseClickHook(int sdlButton, bool pressed);
 
 // 0x51E23C GNW95_repeat_rate
 static int gKeyboardKeyRepeatRate = 80;
@@ -112,6 +111,8 @@ static unsigned int gTickerLastTimestamp;
 
 // global for inventoryOpenUseItemOn inventory to prevent click through bug
 bool gBlockMouseUpEvent = false;
+static bool gCombatAnimationInput = false;
+static Uint32 gPhysicalMouseClickTransitions[2];
 
 static int inputGetHookMouseButton(int sdlButton)
 {
@@ -136,12 +137,23 @@ static int inputGetHookMouseButton(int sdlButton)
 
 static void inputHandleMouseClickHook(int sdlButton, bool pressed)
 {
-    if (!gGameLoaded) return;
+    if (!gGameLoaded || gCombatAnimationInput) return;
 
     int hookButton = inputGetHookMouseButton(sdlButton);
     if (hookButton == -1) return;
 
     ScriptHookCall(HOOK_MOUSECLICK, 0, { pressed ? 1 : 0, hookButton }).call();
+}
+
+void inputHandleLogicalMouseClick(int sdlButton, bool pressed)
+{
+    Uint32& physical = gPhysicalMouseClickTransitions[pressed];
+    Uint32 button = SDL_BUTTON(sdlButton);
+    if ((physical & button) != 0) {
+        physical &= ~button;
+        return;
+    }
+    inputHandleMouseClickHook(sdlButton, pressed);
 }
 
 // 0x4C8A70
@@ -184,6 +196,8 @@ int inputInit()
 void inputExit()
 {
     controllerExit();
+    quickActionsReset();
+    touch_reset();
     _GNW95_input_init();
     mouseFree();
     keyboardFree();
@@ -228,6 +242,21 @@ void get_input_position(int* x, int* y)
     *y = _input_my;
 }
 
+bool inputIsCombatAnimation()
+{
+    return gCombatAnimationInput;
+}
+
+void inputUpdateCombatAnimation()
+{
+    bool previousMode = gCombatAnimationInput;
+    gCombatAnimationInput = true;
+    _GNW95_process_message();
+    tickersExecute();
+    _mouse_info();
+    gCombatAnimationInput = previousMode;
+}
+
 // 0x4C8BDC
 void _process_bk()
 {
@@ -253,7 +282,7 @@ void _process_bk()
 // 0x4C8C04
 void enqueueInputEvent(int logicalKey)
 {
-    if (logicalKey == -1) {
+    if (gCombatAnimationInput || logicalKey == -1) {
         return;
     }
 
@@ -1030,6 +1059,8 @@ void _GNW95_process_message()
     // is disabled, because if we ignore it, we'll never be able to reactivate
     // it again.
 
+    gPhysicalMouseClickTransitions[false] = 0;
+    gPhysicalMouseClickTransitions[true] = 0;
     KeyboardData keyboardData;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -1039,10 +1070,14 @@ void _GNW95_process_message()
         case SDL_MOUSEBUTTONUP:
         case SDL_MOUSEWHEEL:
             if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
-                inputHandleMouseClickHook(e.button.button, e.type == SDL_MOUSEBUTTONDOWN);
+                bool pressed = e.type == SDL_MOUSEBUTTONDOWN;
+                if (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT) {
+                    gPhysicalMouseClickTransitions[pressed] |= SDL_BUTTON(e.button.button);
+                }
+                inputHandleMouseClickHook(e.button.button, pressed);
 
                 // SFALL: MiddleMouse.
-                if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_MIDDLE
+                if (!gCombatAnimationInput && e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_MIDDLE
                     && settings.qol.middle_mouse_key != 0) {
                     sfall_kb_press_key(settings.qol.middle_mouse_key);
                 }
@@ -1076,7 +1111,7 @@ void _GNW95_process_message()
 #endif
             keyboardData.down = (e.key.state & SDL_PRESSED) != 0;
             bool syntheticSfallKey = sfall_kb_consume_synthetic_key_event(keyboardData.key, keyboardData.down);
-            if (!keyboardIsDisabled()) {
+            if (!gCombatAnimationInput && !keyboardIsDisabled()) {
                 if (!e.key.repeat && !syntheticSfallKey) {
                     int keyOverride = sfall_kb_handle_key_pressed(keyboardData.key, keyboardData.down);
                     if (keyOverride == SDL_SCANCODE_UNKNOWN) {
@@ -1136,7 +1171,7 @@ void _GNW95_process_message()
     controllerTick();
     quickActionsTick();
 
-    if (gProgramIsActive && !keyboardIsDisabled()) {
+    if (!gCombatAnimationInput && gProgramIsActive && !keyboardIsDisabled()) {
         // NOTE: Uninline
         int tick = getRealTicks();
 

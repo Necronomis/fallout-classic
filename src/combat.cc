@@ -40,6 +40,7 @@
 #include "platform_compat.h"
 #include "proto.h"
 #include "queue.h"
+#include "quick_actions.h"
 #include "random.h"
 #include "scripts.h"
 #include "settings.h"
@@ -3301,7 +3302,7 @@ void _combat_turn_run()
     while (_combat_turn_running > 0) {
         sharedFpsLimiter.mark();
 
-        _process_bk();
+        inputUpdateCombatAnimation();
 
         renderPresent();
         sharedFpsLimiter.throttle();
@@ -3546,7 +3547,9 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
 
 static int combatTurnHooked(Object* obj, bool reloadedDuringCombat)
 {
-    if (scriptHooks_CombatTurnStart(obj, reloadedDuringCombat)) {
+    bool skipTurn = scriptHooks_CombatTurnStart(obj, reloadedDuringCombat);
+    quickActionsCombatTurnChanged();
+    if (skipTurn) {
         _combat_turn_obj = obj;
         combatTurnHookResult = 0;
         return combatTurnHookResult;
@@ -3569,6 +3572,7 @@ static int combatTurnHooked(Object* obj, bool reloadedDuringCombat)
         // be a deliberate compatibility deviation from sfall.
         combatTurnHookResult = -1;
     }
+    quickActionsCombatTurnChanged();
     return combatTurnHookResult;
 }
 

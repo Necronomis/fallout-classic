@@ -42,6 +42,8 @@ static DebugPrintProc* gDebugPrintProc = nullptr;
 
 void debugModeInit(const char* debugMode)
 {
+    _debug_exit();
+    gDebugPrintProc = nullptr;
     debugBufferDisabled = true;
 
     if (debugMode == nullptr) {
@@ -69,7 +71,8 @@ void debugModeInit(const char* debugMode)
 // 0x4C6CD0
 void _GNW_debug_init()
 {
-    atexit(_debug_exit);
+    static const int exitRegistration = atexit(_debug_exit);
+    (void)exitRegistration;
 }
 
 // 0x4C6CDC
@@ -353,6 +356,7 @@ void _debug_exit(void)
 {
     if (_fd != nullptr) {
         fclose(_fd);
+        _fd = nullptr;
     }
 }
 

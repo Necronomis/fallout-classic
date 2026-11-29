@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.util.AtomicFile;
+import android.util.Log;
 import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
@@ -14,6 +16,9 @@ import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 public class MainActivity extends SDLActivity {
     private boolean noExit = false;
@@ -43,17 +48,44 @@ public class MainActivity extends SDLActivity {
         }
     }
 
-    // Fallout Classic: the title screen, or the chapter the title (or a
-    // chapter leaving for it) asked RestartActivity for, in collection.ini
-    // at the top of the app's storage (collection.cc).
+    // The native collection loop owns chapter changes after normal startup.
     @Override
     protected String[] getArguments() {
-        final String collection = new File(getExternalFilesDir(null), "collection.ini").getAbsolutePath();
+        final File root = getExternalFilesDir(null);
+        installCalledShotFix(root);
+        final String collection = new File(root, "collection.ini").getAbsolutePath();
         final String chapter = getIntent().getStringExtra(RestartActivity.EXTRA_CHAPTER);
-        if (chapter == null || chapter.equals("title")) {
+        if (chapter == null) {
+            return new String[] { "--in-process", collection };
+        }
+        if (chapter.equals("title")) {
             return new String[] { "--handoff", "--collection", collection, "--title" };
         }
         return new String[] { "--handoff", "--collection", collection, "--chapter", chapter };
+    }
+
+    private void installCalledShotFix(File root) {
+        final File fallout2 = new File(root, "Fallout 2");
+        final File script = new File(fallout2, "data/scripts/gl_pbs_ai.int");
+        if (!fallout2.isDirectory() || script.exists()) {
+            return;
+        }
+        final AtomicFile output = new AtomicFile(script);
+        FileOutputStream stream = null;
+        try (InputStream asset = getAssets().open("gl_pbs_ai.int")) {
+            stream = output.startWrite();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = asset.read(buffer)) != -1) {
+                stream.write(buffer, 0, count);
+            }
+            output.finishWrite(stream);
+        } catch (IOException error) {
+            if (stream != null) {
+                output.failWrite(stream);
+            }
+            Log.w("FalloutClassic", "Could not install the EcCo called-shot fix", error);
+        }
     }
 
     // Fallout Classic: the engine's switch to another chapter or the title

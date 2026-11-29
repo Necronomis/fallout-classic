@@ -34,6 +34,7 @@
 #include "mouse.h"
 #include "object.h"
 #include "party_member.h"
+#include "platform/ios/quick_toolbar.h"
 #include "proto.h"
 #include "proto_instance.h"
 #include "settings.h"
@@ -691,12 +692,15 @@ void gameMouseRefresh()
         _gmouse_bk_last_cursor = MOUSE_CURSOR_INVALID;
     }
 
-    if (windowGetAtPoint(mouseX, mouseY) != gIsoWindow) {
+    int windowUnderCursor = windowGetAtPoint(mouseX, mouseY);
+    if (windowUnderCursor != gIsoWindow) {
         if (gGameMouseCursor == MOUSE_CURSOR_NONE) {
             gameMouseObjectsHide();
             gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
-            if (gGameMouseMode >= GAME_MOUSE_MODE_CROSSHAIR && !isInCombat()) {
+            bool hoveringToolbarWithItem = gGameMouseMode == GAME_MOUSE_MODE_USE_CROSSHAIR
+                && quickToolbarIsWindow(windowUnderCursor);
+            if (gGameMouseMode >= GAME_MOUSE_MODE_CROSSHAIR && !hoveringToolbarWithItem && !isInCombat()) {
                 gameMouseSetMode(GAME_MOUSE_MODE_MOVE);
             }
         }
@@ -1183,6 +1187,10 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
         }
 
         if (gGameMouseMode == GAME_MOUSE_MODE_USE_CROSSHAIR) {
+            if (quickToolbarIsWindow(windowGetAtPoint(mouseX, mouseY))) {
+                return;
+            }
+
             Object* object = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
             if (object != nullptr) {
                 hapticsPulse(HAPTIC_PULSE_CLICK);
@@ -1950,10 +1958,8 @@ static bool gameMouseSnapCursor(int* mouseXPtr, int* mouseYPtr)
             y = insideY;
         }
 
-        mouseHideCursor();
         mouseDeviceSetLogicalPosition(x, y);
         _mouse_set_position(x, y);
-        mouseShowCursor();
 
         debugPrint("Snap: the cursor moved %d, %d onto %s.\n", x - mouseX, y - mouseY, objectGetName(target));
 

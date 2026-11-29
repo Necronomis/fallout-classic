@@ -7,6 +7,7 @@ namespace fallout {
 
 // Draws the thumb bar and the trackpad hint over the presented picture.
 void thumbBarRender(SDL_Renderer* renderer);
+void thumbBarRendererReset();
 
 // Takes a finger that comes down on one of the bar's buttons, and that
 // finger's later events. Returns true for the events it takes.

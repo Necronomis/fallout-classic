@@ -36,6 +36,9 @@ unsigned int getTicksBetween(unsigned int end, unsigned int start);
 unsigned int _get_bk_time();
 int _GNW95_input_init();
 void _GNW95_process_message();
+void inputUpdateCombatAnimation();
+bool inputIsCombatAnimation();
+void inputHandleLogicalMouseClick(int sdlButton, bool pressed);
 void _GNW95_clear_time_stamps();
 void _GNW95_lost_focus();
 

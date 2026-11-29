@@ -496,9 +496,7 @@ void _InitLoadSave()
     MapDirErase(PROTO_DIR_NAME "\\" ITEMS_DIR_NAME "\\", PROTO_FILE_EXT);
 
     quickSaveSlots = settings.ui.auto_quick_save;
-    if (quickSaveSlots > 0 && quickSaveSlots <= saveLoadTotalSlots) {
-        autoQuickSaveSlots = true;
-    }
+    autoQuickSaveSlots = quickSaveSlots > 0 && quickSaveSlots <= saveLoadTotalSlots;
 }
 
 // 0x47B85C
@@ -587,12 +585,9 @@ int lsgSaveGame(LoadSaveMode mode)
         messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_LSGAME, &gLoadSaveMessageList);
 
         _snapshotBuf = nullptr;
-        int v6 = _QuickSnapShot();
-        if (v6 == 1) {
-            int v7 = lsgPerformSaveGame();
-            if (v7 != -1) {
-                v6 = v7;
-            }
+        int result = _QuickSnapShot();
+        if (result == 1) {
+            result = lsgPerformSaveGame();
         }
 
         if (_snapshotBuf != nullptr) {
@@ -601,7 +596,7 @@ int lsgSaveGame(LoadSaveMode mode)
 
         gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
-        if (v6 != -1) {
+        if (result != -1) {
             loadSaveMessageListReset();
             return 1;
         }
