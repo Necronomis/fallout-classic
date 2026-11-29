@@ -1,41 +1,53 @@
 {
- "version": "2026.11.28.1",
+ "version": "2026.11.29.5",
  "parts": [
   {
    "name": "fallout-classic-2026.11.28.1-part01.zip",
    "size": 953357985,
    "sha256": "dc7b60ea23e90438f73be11254eb722fd69981b072ece6b63152dd89aa68936a",
-   "files": 18291
+   "files": 18291,
+   "release": "2026.11.28.1"
   },
   {
    "name": "fallout-classic-2026.11.28.1-part02.zip",
    "size": 1893981965,
    "sha256": "66b0b3084807a99720218282b657324e2f63dadb95fd6b14ae86d931fd7bad0d",
-   "files": 386
+   "files": 386,
+   "release": "2026.11.28.1"
   },
   {
    "name": "fallout-classic-2026.11.28.1-part03.zip",
    "size": 940475357,
    "sha256": "08a63645059bb9f7b7170e1977e84c8cc8df13e39e40d9259ed935be3fe5fd4d",
-   "files": 38
+   "files": 38,
+   "release": "2026.11.28.1"
   },
   {
    "name": "fallout-classic-2026.11.28.1-part04.zip",
    "size": 1708021970,
    "sha256": "e3d9f35abe0be9c7f0c580bc66ee38469b73784847448db032ac613ee43661fb",
-   "files": 155
+   "files": 155,
+   "release": "2026.11.28.1"
   },
   {
    "name": "fallout-classic-2026.11.28.1-part05.zip",
    "size": 1856786268,
    "sha256": "a6aabb165c3811750d0b7f831a93d8217ab5ac9948920f0ab11faa534127b8d8",
-   "files": 23
+   "files": 23,
+   "release": "2026.11.28.1"
   },
   {
    "name": "fallout-classic-2026.11.28.1-part06.zip",
    "size": 636522663,
    "sha256": "4010fb1ec2c488eccdb89c1866f0ef767850faf1cd57f4d3c7491dfa9c8fef86",
-   "files": 928
+   "files": 928,
+   "release": "2026.11.28.1"
+  },
+  {
+   "name": "fallout-classic-2026.11.29.5-windows-x64-update.zip",
+   "size": 3278285,
+   "sha256": "48819c3b248a976078bd8d8d9ac2ee20f616c36ab16a675a849a51aaf52c33a0",
+   "files": 2
   }
  ]
 }

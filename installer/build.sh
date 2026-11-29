@@ -4,9 +4,10 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p dist manifest
-# The packed release (pack.py's output folder) whose hashes this installer carries.
-PAYLOAD=${PAYLOAD:-../work/payload}
-cp "$PAYLOAD/payload.json" "$PAYLOAD/from_your_games.json" manifest/
+# Keep the checked-in manifests unless a new payload was supplied.
+if [ -n "$PAYLOAD" ]; then
+    cp "$PAYLOAD/payload.json" "$PAYLOAD/from_your_games.json" manifest/
+fi
 export CGO_ENABLED=0
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w $LDFLAGS" -o dist/fallout-classic-setup.exe .
 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w $LDFLAGS" -o dist/fallout-classic-setup .

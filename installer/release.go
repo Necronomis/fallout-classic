@@ -1,19 +1,21 @@
 package main
 
+import "strings"
+
 // The one place that names the release. Both are vars only so that a test
 // build can point at a local server:
 //
 //	go build -ldflags "-X main.BaseURL=http://127.0.0.1:8000"
 var (
-	Version = "2026.11.28.1"
+	Version = "2026.11.29.5"
 	BaseURL = "https://github.com/Necronomis/fallout-classic/releases/download"
 )
 
 // releaseURL is where one file of this release is downloaded from. On GitHub
 // that is .../releases/download/<tag>/<file>, and the tag is the version.
-func releaseURL(name string) string {
-	if BaseURL != "" && BaseURL[len(BaseURL)-1] == '/' {
-		return BaseURL + Version + "/" + name
+func releaseURL(release, name string) string {
+	if release == "" {
+		release = Version
 	}
-	return BaseURL + "/" + Version + "/" + name
+	return strings.TrimRight(BaseURL, "/") + "/" + release + "/" + name
 }

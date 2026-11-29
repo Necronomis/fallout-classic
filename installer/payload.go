@@ -15,10 +15,11 @@ import (
 )
 
 type Part struct {
-	Name   string `json:"name"`
-	Size   int64  `json:"size"`
-	Sha256 string `json:"sha256"`
-	Files  int    `json:"files"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	Sha256  string `json:"sha256"`
+	Files   int    `json:"files"`
+	Release string `json:"release,omitempty"`
 }
 
 type Payload struct {
@@ -105,7 +106,7 @@ func (f *Fetcher) Part(i int, n int, p Part) (string, error) {
 		} else {
 			fmt.Printf("  %s: downloading %s.\n", label, mb(p.Size))
 		}
-		err := f.download(releaseURL(p.Name), dl, p.Size, true)
+		err := f.download(releaseURL(p.Release, p.Name), dl, p.Size, true)
 		if err == nil {
 			fmt.Printf("  %s: checking it ...\n", label)
 			ok, cerr := checkSha(dl, p.Sha256)

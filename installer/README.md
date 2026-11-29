@@ -6,7 +6,8 @@ and Fallout 2, reading Fallout 1's MASTER.DAT itself.
 
 Build: `./build.sh` (Go 1.22, no cgo) writes `dist/fallout-classic-setup.exe` (windows/amd64)
 and `dist/fallout-classic-setup` (linux/amd64, static). The release version and download address
-are in `release.go`; a test build can point elsewhere with
+are in `release.go`. The build uses the checked-in manifests by default. Set `PAYLOAD` to
+a directory containing replacement manifests. A test build can point elsewhere with
 `LDFLAGS="-X main.BaseURL=http://127.0.0.1:8000" ./build.sh`.
 
 Test: `go test .` (the MASTER.DAT and game-folder tests run only where `../work/games` exists).

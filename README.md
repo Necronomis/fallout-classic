@@ -35,7 +35,7 @@ game itself: its story, its art and its own rules.
 
 Don't install into Program Files: Windows blocks saves there.
 
-If you would rather download the parts yourself (from the same release page), put them next to
+If you would rather download the parts yourself (linked from the latest release), put them next to
 `fallout-classic-setup.exe` before running it, and it uses them instead of downloading.
 
 Saves from your existing Fallout or Fallout 2 won't load here: the Restoration Project and Et Tu
