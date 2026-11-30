@@ -2484,8 +2484,8 @@ void gameMouseObjectsFree()
     if (gGameMouseObjectsInitialized) {
         gameMouseActionMenuFree();
 
-        gGameMouseBouncingCursor->flags &= ~OBJECT_NO_SAVE;
-        gGameMouseHexCursor->flags &= ~OBJECT_NO_SAVE;
+        gGameMouseBouncingCursor->flags &= ~OBJECT_NO_REMOVE;
+        gGameMouseHexCursor->flags &= ~OBJECT_NO_REMOVE;
 
         objectDestroy(gGameMouseBouncingCursor, nullptr);
         objectDestroy(gGameMouseHexCursor, nullptr);
@@ -2523,7 +2523,7 @@ static void gameMouseLandingMarkerInit()
 static void gameMouseLandingMarkerFree()
 {
     if (gGameMouseLandingMarker != nullptr) {
-        gGameMouseLandingMarker->flags &= ~OBJECT_NO_SAVE;
+        gGameMouseLandingMarker->flags &= ~OBJECT_NO_REMOVE;
         objectDestroy(gGameMouseLandingMarker, nullptr);
         gGameMouseLandingMarker = nullptr;
     }

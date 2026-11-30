@@ -1,5 +1,7 @@
 #include "interface.h"
 
+#include "collection.h"
+
 #include "platform/ios/quick_toolbar.h"
 
 #include <algorithm>
@@ -3112,6 +3114,22 @@ static Art* customInterfaceBarLoadExtendedApArt(const char* path, int width)
         art = nullptr;
     }
 
+    if (art != nullptr && (width == 640 || width == 800) && !collectionClassicInterfaceDir().empty()) {
+        Art* classic = artLoad(width == 640 ? "art\\intrface\\iface.frm" : "art\\intrface\\hr_iface_800.frm");
+        if (classic != nullptr && artGetWidth(classic) == width && artGetHeight(classic) == artGetHeight(art)
+            && artGetHeight(art) >= 98) {
+            // Keep the extended AP track and the labels for Olympus's scripted controls.
+            const Rect keep[] = { { width - 370, 4, width - 178, 18 },
+                { width - 84, 3, width - 1, 23 }, { width - 117, 75, width - 71, 97 } };
+            for (const Rect& r : keep) {
+                blitBufferToBuffer(artGetFrameData(art) + r.top * width + r.left,
+                    r.right - r.left + 1, r.bottom - r.top + 1, width,
+                    artGetFrameData(classic) + r.top * width + r.left, width);
+            }
+            std::swap(classic, art);
+        }
+        if (classic != nullptr) internal_free(classic);
+    }
     return art;
 }
 

@@ -123,8 +123,8 @@ android {
         applicationId 'com.necro.falloutclassic'
         minSdk 24
         targetSdk 32
-        versionCode 2026112906
-        versionName '2026.11.29.6'
+        versionCode 2026113001
+        versionName '2026.11.30.1'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static'

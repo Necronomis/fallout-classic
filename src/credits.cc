@@ -44,6 +44,16 @@ static int gCreditsWindowNameFont;
 // 0x56D750 title_color
 static Color gCreditsWindowTitleColor;
 
+// Consume the release in the credits window. The collection menu activates a row on release.
+static bool creditsSkipRequested()
+{
+    int input = inputGetInput();
+    if (input == -2) {
+        return (mouseGetEvent() & MouseButtonEvent::AnyButtonUp) != MouseButtonEvent::None;
+    }
+    return input != -1;
+}
+
 // 0x42C860 credits
 void creditsOpen(const char* filePath, const InterfaceFrmId& backgroundFrmId, bool useReversedStyle)
 {
@@ -150,7 +160,7 @@ void creditsOpen(const char* filePath, const InterfaceFrmId& backgroundFrmId, bo
                                     for (int index = 0; index < lineHeight; index++) {
                                         sharedFpsLimiter.mark();
 
-                                        if (inputGetInput() != -1) {
+                                        if (creditsSkipRequested()) {
                                             stop = true;
                                             break;
                                         }
@@ -193,7 +203,7 @@ void creditsOpen(const char* filePath, const InterfaceFrmId& backgroundFrmId, bo
                                     for (int index = 0; index < windowHeight; index++) {
                                         sharedFpsLimiter.mark();
 
-                                        if (inputGetInput() != -1) {
+                                        if (creditsSkipRequested()) {
                                             break;
                                         }
 

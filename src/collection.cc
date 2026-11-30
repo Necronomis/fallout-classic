@@ -706,6 +706,13 @@ std::string collectionOwnDir()
     return chapter != nullptr ? joinPath(gRoot, chapter->dir) : std::string();
 }
 
+std::string collectionClassicInterfaceDir()
+{
+    if (gChapterId != "olympus") return {};
+    const CollectionChapter* donor = findChapter("fallout2");
+    return donor != nullptr ? joinPath(gRoot, donor->dir) : std::string();
+}
+
 void collectionStartIo()
 {
 #if !__ANDROID__

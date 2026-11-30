@@ -14,7 +14,7 @@ func TestReleaseURL(t *testing.T) {
 		want string
 	}{
 		{base, "https://github.com/Necronomis/fallout-classic/releases/download/2026.11.28.1/fallout-classic-2026.11.28.1-part01.zip"},
-		{update, "https://github.com/Necronomis/fallout-classic/releases/download/2026.11.29.6/fallout-classic-2026.11.29.6-windows-x64-update.zip"},
+		{update, "https://github.com/Necronomis/fallout-classic/releases/download/2026.11.30.1/fallout-classic-2026.11.30.1-windows-x64-update.zip"},
 	} {
 		if got := releaseURL(tt.part.Release, tt.part.Name); got != tt.want {
 			t.Errorf("%s: got %s, want %s", tt.part.Name, got, tt.want)

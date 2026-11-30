@@ -10,6 +10,7 @@
 
 #include "animation_defs.h"
 #include "art_defs.h"
+#include "collection.h"
 #include "content_config.h"
 #include "datafile.h"
 #include "debug.h"
@@ -164,6 +165,42 @@ constexpr int kNamedCacheMaxBytes = 32 * 1024 * 1024; // 32MB soft limit
 constexpr size_t kMaxNamedPngPixels = 16 * 1024 * 1024;
 static unsigned int gNamedArtCacheMruCounter = 0;
 static int gNamedArtCacheCurrentBytes = 0;
+
+// Only the shared controls come from Fallout 2. Olympus retains its art list, world art and palette.
+static std::unordered_map<std::string, std::shared_ptr<std::vector<unsigned char>>> gClassicInterface;
+
+static void loadInterfaceArt(const std::string& archive, std::initializer_list<const char*> names)
+{
+    DBase* base = dbaseOpen(archive.c_str());
+    if (base == nullptr) return;
+    for (const char* name : names) {
+        std::string path = std::string("art\\intrface\\") + name + ".frm";
+        DFile* file = dfileOpen(base, path.c_str(), "rb");
+        if (file == nullptr) continue;
+        long size = dfileGetSize(file);
+        if (size > 0 && size <= 4 * 1024 * 1024) {
+            auto bytes = std::make_shared<std::vector<unsigned char>>(size);
+            if (dfileRead(bytes->data(), 1, size, file) == static_cast<size_t>(size)) {
+                gClassicInterface.emplace(path, std::move(bytes));
+            }
+        }
+        dfileClose(file);
+    }
+    dbaseClose(base);
+}
+
+static File* openFrm(const char* path)
+{
+    if (!gClassicInterface.empty() && compat_strnicmp(path, "art\\intrface\\", 13) == 0) {
+        std::string key(path);
+        for (char& ch : key) {
+            if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        }
+        auto found = gClassicInterface.find(key);
+        if (found != gClassicInterface.end()) return xfileOpenMemory(found->second);
+    }
+    return fileOpen(path, "rb");
+}
 
 // 0x418840
 int artInit()
@@ -355,6 +392,14 @@ int artInit()
 
     fileClose(stream);
 
+    std::string donor = collectionClassicInterfaceDir();
+    if (!donor.empty()) {
+        loadInterfaceArt(donor + "/master.dat", {
+            "bigreddn", "bigredup", "chadn", "chaup", "di_done1", "di_done2", "di_talk", "di_talkp",
+            "edtrcrte", "edtredt", "invbox", "invbutdn", "invbutup", "loot", "lsgame", "mapdn",
+            "mapup", "optidn", "optiup", "pickchar", "weapdn", "weapup" });
+        loadInterfaceArt(donor + "/sfall.dat", { "iface", "hr_iface_800" });
+    }
     return 0;
 }
 
@@ -445,6 +490,7 @@ void artReset()
 // 0x418EBC
 void artExit()
 {
+    gClassicInterface.clear();
     cacheFree(&gArtCache);
     gNamedArtCache.clear();
     gNamedArtCacheCurrentBytes = 0;
@@ -1109,7 +1155,7 @@ static int artCacheGetFileSize(const FrmId& frmId, int* sizePtr)
             }
         }
         if (stream == nullptr) {
-            stream = fileOpen(artFilePath, "rb");
+            stream = openFrm(artFilePath);
         }
 
         if (stream != nullptr) {
@@ -1484,7 +1530,7 @@ static Art* artLoadPcx(const char* path)
 
 static Art* artLoadFrm(const char* path)
 {
-    File* stream = fileOpen(path, "rb");
+    File* stream = openFrm(path);
     if (stream == nullptr) {
         return nullptr;
     }
@@ -1562,7 +1608,7 @@ int artRead(const char* path, unsigned char* data, size_t size)
         return -1;
     }
 
-    File* stream = fileOpen(path, "rb");
+    File* stream = openFrm(path);
     if (stream == nullptr) {
         return -2;
     }

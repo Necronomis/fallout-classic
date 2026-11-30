@@ -48,6 +48,7 @@ bool collectionIsTitle();
 // there (Android, where the app starts each chapter with --chapter <id> or
 // --title); empty otherwise.
 std::string collectionOwnDir();
+std::string collectionClassicInterfaceDir();
 
 // Chapter side: the host has gone away (closed or killed).
 bool collectionHostGone();
