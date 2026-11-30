@@ -364,6 +364,7 @@ int artInit()
 // chosen race and style (see `FrmId::buildPath`).
 static void artInitHeroCritters()
 {
+    gArtHeroCritterBase = 0;
     int mode = 0;
     configGetInt(&gContentConfig, CONTENT_CONFIG_CHARACTERS_SECTION, "hero_appearance", &mode, 0);
     if (mode <= 0) {

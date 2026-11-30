@@ -7,7 +7,7 @@ import "strings"
 //
 //	go build -ldflags "-X main.BaseURL=http://127.0.0.1:8000"
 var (
-	Version = "2026.11.29.5"
+	Version = "2026.11.29.6"
 	BaseURL = "https://github.com/Necronomis/fallout-classic/releases/download"
 )
 

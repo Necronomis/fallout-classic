@@ -1,5 +1,5 @@
 {
- "version": "2026.11.29.5",
+ "version": "2026.11.29.6",
  "parts": [
   {
    "name": "fallout-classic-2026.11.28.1-part01.zip",
@@ -44,9 +44,9 @@
    "release": "2026.11.28.1"
   },
   {
-   "name": "fallout-classic-2026.11.29.5-windows-x64-update.zip",
-   "size": 3278285,
-   "sha256": "48819c3b248a976078bd8d8d9ac2ee20f616c36ab16a675a849a51aaf52c33a0",
+   "name": "fallout-classic-2026.11.29.6-windows-x64-update.zip",
+   "size": 3259192,
+   "sha256": "42e1c45d001fad3545ada994a45c5bf5ea6b1d085d89a3e4b7dcfc42431c6209",
    "files": 2
   }
  ]

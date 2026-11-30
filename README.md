@@ -47,6 +47,10 @@ Download `fallout-classic-setup-linux` from the release, make it executable and 
 It finds Steam libraries the same way. Then add `Fallout Classic.exe` to Steam as a non-Steam
 game and run it with Proton.
 
+On x86-64 Linux with glibc 2.38 or later and SDL2 installed, you can also extract the release's
+`fallout-classic-<version>-linux-x64.tar.gz` into the installed game folder and run
+`./fallout2-ce` from there. The archive works with a new or existing installation.
+
 ### Android
 
 Download `fallout-classic-<version>-android.apk` from the release. Copy your `Fallout` and

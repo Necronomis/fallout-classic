@@ -14,6 +14,7 @@
 #include "credits.h"
 #include "cycle.h"
 #include "db.h"
+#include "dbox.h"
 #include "debug.h"
 #include "draw.h"
 #include "endgame.h"
@@ -40,6 +41,7 @@
 #include "sfall_global_scripts.h"
 #include "svga.h"
 #include "text_font.h"
+#include "tile.h"
 #include "title_screen.h"
 #include "window.h"
 #include "window_manager.h"
@@ -166,7 +168,18 @@ static int runChapter(int argc, char** argv)
                     configGetString(&gContentConfig, CONTENT_CONFIG_START_SECTION, "map", &mapName, nullptr);
 
                     char* mapNameCopy = compat_strdup(mapName != nullptr ? mapName : _mainMap);
-                    _main_load_new(mapNameCopy);
+                    int loadResult = _main_load_new(mapNameCopy);
+                    if (loadResult != 0) {
+                        const char* body[] = { mapNameCopy, "Check the chapter's game files." };
+                        gameMouseSetCursor(MOUSE_CURSOR_ARROW);
+                        showDialogBox("Unable to load the starting map.", body, 2,
+                            169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DIALOG_BOX_LARGE);
+                        free(mapNameCopy);
+                        main_unload_new();
+                        main_reset_system();
+                        mainMenuWindowInit();
+                        break;
+                    }
                     free(mapNameCopy);
 
                     // SFALL: AfterNewGameStartHook.
@@ -406,7 +419,13 @@ static int _main_load_new(char* mapFileName)
     mapInit();
     gameMouseSetCursor(MOUSE_CURSOR_NONE);
     mouseShowCursor();
-    mapLoadByName(mapFileName);
+    int loadResult = mapLoadByName(mapFileName);
+    if (loadResult != 0 || !tileIsValid(gDude->tile)) {
+        debugPrint("\nNew game failed: start map %s, map result %d, player tile %d.\n",
+            mapFileName, loadResult, gDude->tile);
+        windowDestroy(win);
+        return -1;
+    }
 
     // SFALL: Fix the starting position of the player's marker on the world map
     // when starting a new game with a custom starting map.

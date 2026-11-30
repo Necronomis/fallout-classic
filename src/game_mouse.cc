@@ -1673,38 +1673,14 @@ int gameMouseSetBouncingCursorFrmId(const InterfaceFrmId& frmId)
         return -1;
     }
 
-    if (!_gmouse_mapper_mode) {
-        return objectSetFrmId(gGameMouseBouncingCursor, frmId, nullptr);
+    bool visible = (gGameMouseBouncingCursor->flags & OBJECT_HIDDEN) == OBJECT_NONE;
+    Rect dirtyRect;
+    int result = objectSetFrmId(gGameMouseBouncingCursor, frmId, visible ? &dirtyRect : nullptr);
+    if (result == 0 && visible) {
+        tileWindowRefreshRect(&dirtyRect, gElevation);
     }
 
-    int refreshFlags = 0;
-
-    Rect oldRect;
-    if (gGameMouseBouncingCursor->fid != FrmId::kEmptyFid) {
-        objectGetRect(gGameMouseBouncingCursor, &oldRect);
-        refreshFlags |= REFRESH_BOUNCING_CURSOR;
-    }
-
-    int rc = -1;
-
-    Rect rect;
-    if (objectSetFrmId(gGameMouseBouncingCursor, frmId, &rect) == 0) {
-        rc = 0;
-        refreshFlags |= REFRESH_HEX_CURSOR;
-    }
-
-    if ((gGameMouseHexCursor->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
-        if (refreshFlags == REFRESH_BOUNCING_CURSOR) {
-            tileWindowRefreshRect(&oldRect, gElevation);
-        } else if (refreshFlags == REFRESH_HEX_CURSOR) {
-            tileWindowRefreshRect(&rect, gElevation);
-        } else if (refreshFlags == REFRESH_BOTH_CURSORS) {
-            rectUnion(&oldRect, &rect, &oldRect);
-            tileWindowRefreshRect(&oldRect, gElevation);
-        }
-    }
-
-    return rc;
+    return result;
 }
 
 // 0x44CD0C gmouse_3d_reset_fid
@@ -2790,7 +2766,7 @@ int _gmouse_3d_move_to(int x, int y, MapElevation elevation, Rect* rect)
                 artUnlock(hexCursorFrmHandle);
             }
 
-            _obj_move(gGameMouseHexCursor, x + offsetX, y + offsetY, elevation, rect);
+            return _obj_move(gGameMouseHexCursor, x + offsetX, y + offsetY, elevation, rect);
         } else {
             int tile = tileFromScreenXY(x, y);
             if (tile != -1) {
@@ -2814,10 +2790,11 @@ int _gmouse_3d_move_to(int x, int y, MapElevation elevation, Rect* rect)
                     }
 
                     rectCopy(rect, &rect1);
+                    return 0;
                 }
             }
         }
-        return 0;
+        return -1;
     }
 
     int tile;
@@ -2896,10 +2873,11 @@ int _gmouse_3d_move_to(int x, int y, MapElevation elevation, Rect* rect)
 
         if (v1) {
             rectCopy(rect, &rect1);
+            return 0;
         }
     }
 
-    return 0;
+    return -1;
 }
 
 // 0x44E42C gmouse_check_scrolling
